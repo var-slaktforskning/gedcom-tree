@@ -2193,8 +2193,8 @@
         other.assos.forEach(a => {
           if (a && a.id === p.id) {
             const revRole = /fadder/i.test(a.rela || '')
-              ? `${a.rela} åt ${p.name}`
-              : `${a.rela || 'Kopplad'} (${p.name})`;
+              ? 'Fadderbarn'
+              : `${p.name} är ${(a.rela || 'kopplad').toLowerCase()} åt ${other.name}`;
             if (!fanLinks.some(x => x.pid === other.id && x.role === revRole)) {
               fanLinks.push({ pid: other.id, role: revRole });
             }
@@ -2202,7 +2202,7 @@
         });
       });
       if (fanLinks.length) {
-        html += `<div class="section-hdr">Faddrar &amp; kopplade personer (FAN)</div>`;
+        html += `<div class="section-hdr">Kopplade personer (FAN)</div>`;
         fanLinks.forEach(({ pid, role }) => { html += relCard(indis[pid], role); });
       }
       body.innerHTML = html;

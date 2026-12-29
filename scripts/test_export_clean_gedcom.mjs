@@ -82,6 +82,34 @@ try {
   });
   assert.equal(chkRes.status, 0, `Clean export failed sync_slakttrad --check:\n${chkRes.stderr}\n${chkRes.stdout}`);
 
+  // Verify malformed and orphan-level lines warn on stderr without crashing or dropping valid records.
+  const badInPath = path.join(tmpDir, "bad_in.ged");
+  const badOutPath = path.join(tmpDir, "bad_out.ged");
+  const badSample = [
+    "0 HEAD",
+    "1 CHAR UTF-8",
+    "0 @I1@ INDI",
+    "1 NAME Per /Test/",
+    "THIS IS NOT VALID GEDCOM",
+    "3 NOTE orphan level",
+    "1 BIRT",
+    "2 DATE 1850",
+    "0 TRLR",
+  ].join("\r\n") + "\r\n";
+  fs.writeFileSync(badInPath, badSample, "utf8");
+  const badExpRes = spawnSync(process.execPath, [EXPORT_SCRIPT, `--in=${badInPath}`, `--out=${badOutPath}`], {
+    encoding: "utf8",
+  });
+  assert.equal(badExpRes.status, 0, badExpRes.stderr);
+  assert.match(badExpRes.stderr, /hoppade över 2 rad\(er\)/);
+  assert.match(badExpRes.stderr, /1 ogiltigt format, 1 saknade föräldranivå/);
+  assert.match(badExpRes.stderr, /rad 5, 6/);
+  const badOut = fs.readFileSync(badOutPath, "utf8");
+  assert.match(badOut, /1 NAME Per \/Test\//);
+  assert.match(badOut, /1 BIRT\r\n2 DATE 1850/);
+  assert.doesNotMatch(badOut, /NOT VALID GEDCOM/);
+  assert.doesNotMatch(badOut, /orphan level/);
+
   console.log("Alla export_clean_gedcom-tester passerade!");
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

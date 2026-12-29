@@ -38,9 +38,18 @@ export function cleanGedcomContent(rawText, options = {}) {
   // Parse into a lightweight tree so sibling WWW checks and CHAN insertion are exact.
   const roots = [];
   const stack = [];
-  for (const line of lines) {
+  let skippedMalformed = 0;
+  let skippedOrphan = 0;
+  const sampleSkippedLines = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() === "") continue;
     const m = line.match(/^(\d+)\s+(?:(@[^@]+@)\s+)?([A-Za-z0-9_]+)(?:\s(.*))?$/);
-    if (!m) continue;
+    if (!m) {
+      skippedMalformed++;
+      if (sampleSkippedLines.length < 5) sampleSkippedLines.push(i + 1);
+      continue;
+    }
     const node = {
       level: Number(m[1]),
       xref: m[2] || "",
@@ -54,11 +63,23 @@ export function cleanGedcomContent(rawText, options = {}) {
       stack[0] = node;
     } else {
       const parent = stack[node.level - 1];
-      if (!parent) continue;
+      if (!parent) {
+        skippedOrphan++;
+        if (sampleSkippedLines.length < 5) sampleSkippedLines.push(i + 1);
+        continue;
+      }
       parent.children.push(node);
       stack[node.level] = node;
       stack.length = node.level + 1;
     }
+  }
+  const skippedTotal = skippedMalformed + skippedOrphan;
+  if (skippedTotal > 0 && !options.quiet) {
+    console.warn(
+      `[export_clean_gedcom] Varning: hoppade över ${skippedTotal} rad(er) ` +
+        `(${skippedMalformed} ogiltigt format, ${skippedOrphan} saknade föräldranivå), ` +
+        `t.ex. rad ${sampleSkippedLines.join(", ")}.`
+    );
   }
 
   function cleanNode(node) {
