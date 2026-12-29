@@ -424,6 +424,116 @@ try {
     assert.match(r.stderr, /har 3 öppna punkt\(er\)/);
   });
 
+  // Ladda helper-logiken för sammanfattning av hemorter direkt ur web/app.js
+  const appJsSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8');
+  const resiMatch = appJsSrc.match(/\/\* RESIDENCE_SUMMARY_START \*\/([\s\S]*?)\/\* RESIDENCE_SUMMARY_END \*\//);
+  assert.ok(resiMatch, 'Hittade RESIDENCE_SUMMARY-markörerna i web/app.js');
+  const { summarizeResidences, compactPlace } = new Function(`${resiMatch[1]}; return { summarizeResidences, compactPlace };`)();
+
+  test('Hemort: längst bebodd ort väljs före kortare, tidigare och odaterade', () => {
+    const p = {
+      birtYear: 1900,
+      deatYear: 1980,
+      events: [
+        { kind: 'RESI', plac: 'Bygatan 1, Exempelsocken, Testlän, Sverige' },
+        { kind: 'RESI', date: 'FROM 1905 TO 1915', plac: 'Norra gården, Exempelsocken, Testlän, Sverige' },
+        { kind: 'RESI', date: 'FROM 1920 TO 1955', plac: 'Södra torpet, Exempelsocken, Testlän, Sverige' },
+        { kind: 'RESI', date: 'FROM 1955 TO 1960', plac: 'Västra vägen, Exempelsocken, Testlän, Sverige' },
+      ],
+    };
+    const res = summarizeResidences(p, s => s.replace(/^FROM (.+) TO (.+)$/, '$1 – $2'), 2026);
+    assert.equal(res.primary.plac, 'Södra torpet, Exempelsocken, Testlän, Sverige');
+    assert.equal(res.primary.period, '1920 – 1955');
+    assert.equal(res.uniqueCount, 4);
+    assert.equal(res.otherUniqueCount, 3);
+    assert.equal(res.items[0].dateLabel, '1905 – 1915');
+    assert.equal(res.items[1].isPrimary, true);
+    assert.equal(res.items[3].dateLabel, '');
+  });
+
+  test('Hemort: upprepade perioder på samma ort summeras', () => {
+    const p = {
+      events: [
+        { kind: 'RESI', date: 'FROM 1910 TO 1914', plac: 'Byn, Socken A, Testlän, Sverige' },
+        { kind: 'RESI', date: 'FROM 1914 TO 1920', plac: 'Grannbyn, Socken B, Testlän, Sverige' },
+        { kind: 'RESI', date: 'FROM 1920 TO 1924', plac: '  byn,   Socken A, Testlän, Sverige ' },
+      ],
+    };
+    const res = summarizeResidences(p, s => s, 2026);
+    assert.equal(res.primary.key, 'byn, socken a, testlän, sverige');
+    assert.ok(res.primary.totalYears >= 7.5);
+    assert.equal(res.uniqueCount, 2);
+    assert.equal(res.otherUniqueCount, 1);
+  });
+
+  test('Hemort: öppen FROM-period använder nextStartYear, deatYear och refYear', () => {
+    const deceased = {
+      birtYear: 1850,
+      deatYear: 1920,
+      deatDate: '10 MAR 1920',
+      events: [
+        { kind: 'RESI', date: 'FROM 1880', plac: 'Torp A, Socken, Testlän, Sverige' },
+        { kind: 'RESI', date: 'FROM 1890', plac: 'Torp B, Socken, Testlän, Sverige' },
+      ],
+    };
+    const r1 = summarizeResidences(deceased, s => s, 2026);
+    assert.equal(r1.primary.plac, 'Torp B, Socken, Testlän, Sverige');
+    assert.ok(r1.primary.totalYears > 29);
+
+    const living = {
+      birtYear: 1950,
+      deatYear: null,
+      events: [
+        { kind: 'RESI', date: 'FROM 1970 TO 1985', plac: 'Gamla huset, Stad, Län, Sverige' },
+        { kind: 'RESI', date: 'FROM 1985', plac: 'Nya huset, Stad, Län, Sverige' },
+      ],
+    };
+    const r2 = summarizeResidences(living, s => s, 2026);
+    assert.equal(r2.primary.plac, 'Nya huset, Stad, Län, Sverige');
+    assert.ok(r2.primary.totalYears >= 40);
+  });
+
+  test('Hemort: alla odaterade faller tillbaka på första; odaterad dubblett filtreras bort', () => {
+    const allUndated = {
+      events: [
+        { kind: 'RESI', plac: 'Första, Socken, Län, Sverige' },
+        { kind: 'RESI', plac: 'Andra, Socken, Län, Sverige' },
+      ],
+    };
+    const r1 = summarizeResidences(allUndated, s => s, 2026);
+    assert.equal(r1.primary.plac, 'Första, Socken, Län, Sverige');
+    assert.equal(r1.otherUniqueCount, 1);
+
+    const withDup = {
+      events: [
+        { kind: 'RESI', plac: 'Huvudgård, Socken, Län, Sverige' },
+        { kind: 'RESI', date: 'FROM 1900 TO 1920', plac: 'Huvudgård, Socken, Län, Sverige' },
+        { kind: 'RESI', date: 'FROM 1920 TO 1925', plac: 'Stuga, Socken, Län, Sverige' },
+      ],
+    };
+    const r2 = summarizeResidences(withDup, s => s, 2026);
+    assert.equal(r2.items.length, 2);
+    assert.equal(r2.uniqueCount, 2);
+  });
+
+  test('Hemort: en enda ort ger otherUniqueCount=0 och fallback från p.resi fungerar', () => {
+    const single = { events: [{ kind: 'RESI', date: '1900', plac: 'Enda, Socken, Län, Sverige' }] };
+    const r1 = summarizeResidences(single, s => s, 2026);
+    assert.equal(r1.otherUniqueCount, 0);
+    assert.equal(r1.uniqueCount, 1);
+
+    const fallback = { resi: 'Ort 1, Socken, Län, Sverige; Ort 2, Socken, Län, Sverige' };
+    const r2 = summarizeResidences(fallback, s => s, 2026);
+    assert.equal(r2.primary.plac, 'Ort 1, Socken, Län, Sverige');
+    assert.equal(r2.uniqueCount, 2);
+  });
+
+  test('compactPlace tar bort avslutande ", Sverige" vid 3+ led men behåller övriga länder', () => {
+    assert.equal(compactPlace('Gatan 1, Stad, Län, Sverige'), 'Gatan 1, Stad, Län');
+    assert.equal(compactPlace('Stad, Sverige'), 'Stad, Sverige');
+    assert.equal(compactPlace('Main St, Milwaukee, Wisconsin, USA'), 'Main St, Milwaukee, Wisconsin, USA');
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
