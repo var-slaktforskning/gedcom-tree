@@ -84,7 +84,10 @@
           <button class="pill pill-btn" data-filter="events">Livshändelser</button>
           <button class="pill pill-btn" data-filter="marr">Vigslar</button>
           <button class="pill pill-btn" data-filter="all">Alla födelser</button>
-          <button type="button" id="tl-minor-toggle" class="minor-toggle" style="display:none;margin-left:auto;" title="Visa eller dölj husförhör, mantalslängder och detaljnotiser">📜 Visa husförhör &amp; detaljer</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;">
+            <button type="button" id="tl-minor-toggle" class="minor-toggle" style="display:none;" title="Visa eller dölj husförhör, mantalslängder och detaljnotiser">📜 Visa husförhör &amp; detaljer</button>
+            <button type="button" id="tl-context-toggle" class="minor-toggle context-toggle" style="display:none;" title="Visa eller dölj historiska förbands- och kontexthändelser (sannolika men ej direkt individbelagda)">🧭 Visa förband &amp; kontext</button>
+          </div>
         </div>
         <div id="tl-list" class="tl-spine"></div>
       </div>
