@@ -620,6 +620,40 @@
   }
   .kv-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); }
   .kv-val { font-size: 13px; color: var(--ink); font-weight: 500; margin-top: 2px; }
+  .kv-full { grid-column: 1 / -1; }
+  .kv-resi-primary { overflow-wrap: anywhere; }
+  .kv-resi-period { font-weight: 400; font-size: 12px; color: var(--ink-soft); }
+  .kv-resi-details { margin-top: 6px; }
+  .kv-resi-toggle {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 600; color: var(--accent);
+    background: var(--accent-soft); border: 1px solid var(--border);
+    cursor: pointer; list-style: none; user-select: none;
+    transition: border-color .15s;
+  }
+  .kv-resi-toggle:hover { border-color: var(--border-strong); }
+  .kv-resi-toggle::-webkit-details-marker { display: none; }
+  .kv-resi-txt-open { display: none; }
+  .kv-resi-details[open] .kv-resi-txt-closed { display: none; }
+  .kv-resi-details[open] .kv-resi-txt-open { display: inline; }
+  .kv-resi-chev { font-size: 10px; line-height: 1; transition: transform .15s; }
+  .kv-resi-details[open] .kv-resi-chev { transform: rotate(180deg); }
+  .kv-resi-list {
+    list-style: none; margin: 8px 0 0; padding: 8px 10px;
+    border-radius: 10px; background: var(--card); border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .kv-resi-item {
+    display: grid; grid-template-columns: 118px 1fr; gap: 8px;
+    align-items: baseline; font-size: 12px; line-height: 1.4;
+    padding-bottom: 5px; border-bottom: 1px dashed var(--border);
+  }
+  .kv-resi-item:last-child { padding-bottom: 0; border-bottom: none; }
+  .kv-resi-date { color: var(--ink-muted); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .kv-resi-place { color: var(--ink-soft); overflow-wrap: anywhere; }
+  .kv-resi-item.is-primary .kv-resi-place { color: var(--ink); font-weight: 600; }
+  .kv-resi-star { color: var(--accent); font-size: 11px; margin-left: 2px; }
   .story-prose {
     font-family: var(--serif); font-size: 14.5px; line-height: 1.68;
     color: #2A2824; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
@@ -1056,6 +1090,7 @@
   }
   @media (max-width: 480px) {
     .kv-grid { grid-template-columns: 1fr; }
+    .kv-resi-item { grid-template-columns: 1fr; gap: 1px; }
     .media-cap, .media-doc-head { flex-wrap: wrap; align-items: flex-start; }
     .media-tbl th { width: 88px; font-size: 10px; padding: 6px 8px; }
     .media-tbl td { padding: 6px 8px; }

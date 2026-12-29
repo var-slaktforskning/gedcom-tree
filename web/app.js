@@ -281,6 +281,202 @@
       .replace(/^AFT\s+/i, 'efter ')
       .replace(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b/g, m => map[m] || m);
   }
+  /* RESIDENCE_SUMMARY_START */
+  const RESI_MONTHS = { JAN:0, FEB:1, MAR:2, APR:3, MAY:4, JUN:5, JUL:6, AUG:7, SEP:8, OCT:9, NOV:10, DEC:11 };
+  function normPlaceKey(plac) {
+    return String(plac || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+  function compactPlace(plac) {
+    const trimmed = String(plac || '').trim();
+    const parts = trimmed.split(',').map(s => s.trim()).filter(Boolean);
+    if (parts.length >= 3 && /^sverige$/i.test(parts[parts.length - 1])) {
+      return parts.slice(0, -1).join(', ');
+    }
+    return trimmed;
+  }
+  function parseGedcomPoint(str, isEnd) {
+    if (!str) return null;
+    const clean = String(str).replace(/@#D[^@]+@/g, '').replace(/^\s*(ABT|EST|CAL|BEF|AFT)\s+/i, '').trim();
+    if (!clean) return null;
+    let m = clean.match(/\b(\d{1,2})\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{3,4})\b/i);
+    if (m) {
+      const d = Number(m[1]);
+      const mo = RESI_MONTHS[m[2].toUpperCase()];
+      const y = Number(m[3]);
+      return y + mo / 12 + (d - 1) / 365.25;
+    }
+    m = clean.match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{3,4})\b/i);
+    if (m) {
+      const mo = RESI_MONTHS[m[1].toUpperCase()];
+      const y = Number(m[2]);
+      return y + (mo + (isEnd ? 1 : 0)) / 12;
+    }
+    m = clean.match(/\b(\d{3,4})\b/);
+    if (m) return Number(m[1]);
+    return null;
+  }
+  function computeResiDuration(dateStr, personMeta, nextStartYear, refYear) {
+    if (!dateStr) return { years: 0, start: null, end: null, dated: false };
+    const clean = String(dateStr).replace(/@#D[^@]+@/g, '').trim();
+    if (!clean) return { years: 0, start: null, end: null, dated: false };
+    let m = clean.match(/^FROM\s+(.+?)\s+TO\s+(.+)$/i) || clean.match(/^BET\s+(.+?)\s+AND\s+(.+)$/i);
+    if (m) {
+      const s = parseGedcomPoint(m[1], false);
+      const e = parseGedcomPoint(m[2], true);
+      if (s != null && e != null) {
+        return { years: Math.max(0.25, e - s), start: s, end: e, dated: true };
+      }
+    }
+    m = clean.match(/^FROM\s+(.+)$/i);
+    if (m) {
+      const s = parseGedcomPoint(m[1], false);
+      if (s != null) {
+        let e = null;
+        if (nextStartYear != null && nextStartYear >= s) {
+          e = nextStartYear;
+        } else if (personMeta && personMeta.deatYear && personMeta.deatYear >= s) {
+          const de = parseGedcomPoint(personMeta.deatDate, true);
+          e = (de != null && de >= s) ? de : personMeta.deatYear;
+        } else if (personMeta && !personMeta.deatYear && personMeta.birtYear && (refYear - personMeta.birtYear) <= 105 && refYear >= s) {
+          e = refYear;
+        }
+        return { years: e != null ? Math.max(0.25, e - s) : 0.5, start: s, end: e != null ? e : s, dated: true };
+      }
+    }
+    m = clean.match(/^TO\s+(.+)$/i);
+    if (m) {
+      const e = parseGedcomPoint(m[1], true);
+      if (e != null) return { years: 0.5, start: e, end: e, dated: true };
+    }
+    const s = parseGedcomPoint(clean, false);
+    if (s != null) return { years: 0.5, start: s, end: s, dated: true };
+    return { years: 0, start: null, end: null, dated: false };
+  }
+  function summarizeResidences(p, formatDateFn, refYear) {
+    if (!p) return null;
+    const fmt = formatDateFn || (s => s || '');
+    const nowYear = typeof refYear === 'number' ? refYear : new Date().getFullYear();
+    let raw = (p.events || [])
+      .filter(e => e.kind === 'RESI' && (e.plac || e.detail))
+      .map((e, idx) => ({ plac: String(e.plac || e.detail || '').trim(), date: String(e.date || '').trim(), idx }));
+    if (!raw.length && p.resi) {
+      raw = String(p.resi)
+        .split(/;\s*/)
+        .map(s => s.trim())
+        .filter(Boolean)
+        .map((plac, idx) => ({ plac, date: '', idx }));
+    }
+    if (!raw.length) return null;
+
+    // First pass: extract raw start points for chronological nextStartYear lookup
+    const withRawStart = raw.map(e => {
+      const clean = e.date.replace(/@#D[^@]+@/g, '').trim();
+      const fm = clean.match(/^FROM\s+(.+?)(?:\s+TO\s+.+)?$/i) || clean.match(/^BET\s+(.+?)\s+AND\s+.+$/i);
+      const rawStart = fm ? parseGedcomPoint(fm[1], false) : (clean && !/^TO\s+/i.test(clean) ? parseGedcomPoint(clean, false) : null);
+      const tm = clean.match(/^TO\s+(.+)$/i);
+      const rawSort = rawStart != null ? rawStart : (tm ? parseGedcomPoint(tm[1], true) : null);
+      return { ...e, rawStart, rawSort };
+    });
+    const chrono = withRawStart.slice().sort((a, b) => {
+      const ad = a.rawSort != null ? 0 : 1;
+      const bd = b.rawSort != null ? 0 : 1;
+      if (ad !== bd) return ad - bd;
+      if (a.rawSort != null && b.rawSort != null && a.rawSort !== b.rawSort) return a.rawSort - b.rawSort;
+      return a.idx - b.idx;
+    });
+
+    // Second pass: compute durations using next chronological start when open-ended
+    const enriched = chrono.map((e, ci) => {
+      let nextStart = null;
+      if (/^FROM\s+/i.test(e.date.replace(/@#D[^@]+@/g, '').trim()) && !/\s+TO\s+/i.test(e.date) && e.rawStart != null) {
+        for (let j = ci + 1; j < chrono.length; j++) {
+          const ns = chrono[j].rawStart;
+          if (ns != null && ns >= e.rawStart) {
+            nextStart = ns;
+            break;
+          }
+        }
+      }
+      const dur = computeResiDuration(e.date, p, nextStart, nowYear);
+      const key = normPlaceKey(e.plac);
+      return { ...e, dur, key };
+    });
+
+    const datedKeys = new Set();
+    enriched.forEach(e => { if (e.dur.dated) datedKeys.add(e.key); });
+
+    const seenDatePlace = new Set();
+    const deduped = [];
+    enriched.forEach(e => {
+      if (!e.dur.dated && datedKeys.has(e.key)) return;
+      const dpKey = `${e.date.toLowerCase()}||${e.key}`;
+      if (seenDatePlace.has(dpKey)) return;
+      seenDatePlace.add(dpKey);
+      deduped.push(e);
+    });
+
+    const byKey = new Map();
+    deduped.forEach(e => {
+      let agg = byKey.get(e.key);
+      if (!agg) {
+        agg = {
+          key: e.key,
+          plac: e.plac,
+          totalYears: 0,
+          maxEnd: -Infinity,
+          firstIdx: e.idx,
+          bestStayYears: -1,
+          datedPeriods: []
+        };
+        byKey.set(e.key, agg);
+      }
+      agg.totalYears += e.dur.years;
+      const endVal = e.dur.end != null ? e.dur.end : (e.dur.start != null ? e.dur.start : -Infinity);
+      if (endVal > agg.maxEnd) agg.maxEnd = endVal;
+      if (e.dur.years > agg.bestStayYears) {
+        agg.bestStayYears = e.dur.years;
+        agg.plac = e.plac;
+      }
+      if (e.dur.dated && e.date) {
+        const f = fmt(e.date);
+        if (f && !agg.datedPeriods.includes(f)) agg.datedPeriods.push(f);
+      }
+    });
+
+    const aggs = Array.from(byKey.values());
+    aggs.sort((a, b) => {
+      if (Math.abs(a.totalYears - b.totalYears) >= 0.05) return b.totalYears - a.totalYears;
+      if (a.totalYears > 0 && a.maxEnd !== b.maxEnd) return b.maxEnd - a.maxEnd;
+      return a.firstIdx - b.firstIdx;
+    });
+    const winner = aggs[0];
+    let primaryPeriod = '';
+    if (winner.datedPeriods.length === 1) {
+      primaryPeriod = winner.datedPeriods[0];
+    } else if (winner.datedPeriods.length > 1) {
+      primaryPeriod = winner.datedPeriods.slice(0, 2).join(', ') + (winner.datedPeriods.length > 2 ? '…' : '');
+    }
+    const items = deduped.map(e => ({
+      key: e.key,
+      plac: e.plac,
+      shortPlac: compactPlace(e.plac),
+      date: e.date,
+      dateLabel: e.date ? fmt(e.date) : '',
+      isPrimary: e.key === winner.key
+    }));
+    return {
+      primary: {
+        key: winner.key,
+        plac: winner.plac,
+        totalYears: winner.totalYears,
+        period: primaryPeriod
+      },
+      uniqueCount: byKey.size,
+      otherUniqueCount: Math.max(0, byKey.size - 1),
+      items
+    };
+  }
+  /* RESIDENCE_SUMMARY_END */
   function shortName(p, maxLen) {
     if (!p) return '';
     if (p.nick) {
@@ -2074,6 +2270,29 @@
     return out;
   }
 
+  function renderResiKv(p) {
+    const rs = summarizeResidences(p, svDate);
+    if (!rs) return '';
+    const hasSiblings = (p.occu ? 1 : 0) + (p.milAkt ? 1 : 0);
+    const spanFull = rs.otherUniqueCount > 0 || hasSiblings !== 1;
+    const lbl = rs.otherUniqueCount > 0 && rs.primary.totalYears >= 1 ? 'Hemort · längst bebodd' : 'Hemort';
+    const periodHtml = rs.otherUniqueCount > 0 && rs.primary.period
+      ? ` <span class="kv-resi-period">(${esc(rs.primary.period)})</span>`
+      : '';
+    let moreHtml = '';
+    if (rs.otherUniqueCount > 0) {
+      const n = rs.otherUniqueCount;
+      const closedTxt = `+${n} ${n === 1 ? 'annan ort' : 'andra orter'}`;
+      const rows = rs.items.map(it => {
+        const dTxt = it.dateLabel ? esc(it.dateLabel) : 'Odaterad';
+        const star = it.isPrimary ? ' <span class="kv-resi-star" title="Längst bebodd ort">★</span>' : '';
+        return `<li class="kv-resi-item${it.isPrimary ? ' is-primary' : ''}"><span class="kv-resi-date">${dTxt}</span><span class="kv-resi-place">${esc(it.shortPlac)}${star}</span></li>`;
+      }).join('');
+      moreHtml = `<details class="kv-resi-details"><summary class="kv-resi-toggle"><span class="kv-resi-txt-closed">${closedTxt}</span><span class="kv-resi-txt-open">Dölj orter</span><span class="kv-resi-chev" aria-hidden="true">▾</span></summary><ul class="kv-resi-list">${rows}</ul></details>`;
+    }
+    return `<div${spanFull ? ' class="kv-full"' : ''}><div class="kv-label">${lbl}</div><div class="kv-val kv-resi-primary">${esc(rs.primary.plac)}${periodHtml}</div>${moreHtml}</div>`;
+  }
+
   function renderDrawerTab() {
     const p = indis[state.selectedId];
     if (!p) return;
@@ -2090,7 +2309,7 @@
         <div><div class="kv-label">Död</div><div class="kv-val">${esc(svDate(p.deatDate) || (p.birtYear && p.birtYear > 1930 ? '—' : 'Okänt'))}${p.deatPlac ? '<br><span style="font-weight:400;color:var(--ink-soft)">' + esc(p.deatPlac) + '</span>' : ''}</div></div>
         ${p.occu ? `<div><div class="kv-label">Yrke / Titel</div><div class="kv-val">${esc(p.occu)}</div></div>` : ''}
         ${p.milAkt ? `<div><div class="kv-label">Soldatakt (Centrala Soldatreg.)</div><div class="kv-val"><code>${esc(p.milAkt)}</code></div></div>` : ''}
-        ${p.resi ? `<div><div class="kv-label">Hemort</div><div class="kv-val">${esc(p.resi)}</div></div>` : ''}
+        ${renderResiKv(p)}
         ${p.deatCaus ? `<div style="grid-column:1/-1"><div class="kv-label">Dödsorsak</div><div class="kv-val">${esc(p.deatCaus)}</div></div>` : ''}
       </div>`;
       if (p.reports && p.reports.length) {
