@@ -349,6 +349,81 @@ try {
     assert.doesNotMatch(r.stderr, /stor_bild\.jpg/);
   });
 
+  test('TODO.md "Nästa steg": giltig 5-punktslista passerar utan varning', () => {
+    const f = writeGed('todo_ok.ged', [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Anna /Test/',
+      '0 @I2@ INDI',
+      '1 NAME Erik /Test/',
+      '0 TRLR',
+    ]);
+    const todo = path.join(tmpDir, 'TODO_ok.md');
+    fs.writeFileSync(todo, [
+      '# TODO',
+      '',
+      '## Topp 5 – Nästa steg i forskningen',
+      '> Kommentar',
+      '',
+      '- [ ] **Spår 1 (`@I1@`):** Kontrollera födelsebok.',
+      '- [ ] **Spår 2 (`@I2@`):** Kontrollera vigselbok.',
+      '- [ ] **Spår 3:** Sök i mantalslängd.',
+      '- [ ] **Spår 4:** Granska bouppteckning.',
+      '- [ ] **Spår 5:** Läs generalmönsterrulla.',
+      '',
+      '---',
+      '',
+      '## Övrigt',
+      '- [ ] Teknisk sak som inte ska med.',
+    ].join('\n'), 'utf8');
+    const r = spawnSync(process.execPath, [SYNC_SCRIPT, '--check', `--gedcom=${f}`, `--todo=${todo}`], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `Förväntade exit 0, fick ${r.status}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /\[nextSteps=5\]/);
+    assert.doesNotMatch(r.stderr, /VARNING: TODO\.md/);
+  });
+
+  test('TODO.md "Nästa steg": ogiltigt @I99999@-ID stoppas med exit 1', () => {
+    const f = writeGed('todo_bad_id.ged', [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Anna /Test/',
+      '0 TRLR',
+    ]);
+    const todo = path.join(tmpDir, 'TODO_bad.md');
+    fs.writeFileSync(todo, [
+      '## Topp 5 – Nästa steg i forskningen',
+      '- [ ] **Fel ID (`@I99999@`):** Ska stoppas.',
+      '- [ ] **Spår 2:** Ok.',
+      '- [ ] **Spår 3:** Ok.',
+      '- [ ] **Spår 4:** Ok.',
+      '- [ ] **Spår 5:** Ok.',
+    ].join('\n'), 'utf8');
+    const r = spawnSync(process.execPath, [SYNC_SCRIPT, '--check', `--gedcom=${f}`, `--todo=${todo}`], { encoding: 'utf8' });
+    assert.equal(r.status, 1, `Förväntade exit 1, fick ${r.status}`);
+    assert.match(r.stderr, /ogiltigt person-ID @I99999@/);
+  });
+
+  test('TODO.md "Nästa steg": 3 öppna punkter ger mjuk varning men exit 0', () => {
+    const f = writeGed('todo_warn_count.ged', [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Anna /Test/',
+      '0 TRLR',
+    ]);
+    const todo = path.join(tmpDir, 'TODO_warn.md');
+    fs.writeFileSync(todo, [
+      '## Topp 5 – Nästa steg i forskningen',
+      '- [x] **Klar punkt:** Räknas inte.',
+      '- [ ] **Spår 1 (`@I1@`):** Öppen.',
+      '- [ ] **Spår 2:** Öppen.',
+      '- [ ] **Spår 3:** Öppen.',
+    ].join('\n'), 'utf8');
+    const r = spawnSync(process.execPath, [SYNC_SCRIPT, '--check', `--gedcom=${f}`, `--todo=${todo}`], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `Förväntade exit 0, fick ${r.status}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /\[nextSteps=3\]/);
+    assert.match(r.stderr, /har 3 öppna punkt\(er\)/);
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -11,10 +11,15 @@
 </head>
 <body>
 <div id="app">
-  <!-- Top Left: Stats + Home-root Reset -->
+  <!-- Top Left: Next Steps + Home-root Reset -->
   <div class="top-left">
-    <div id="stat-chip" class="pill stat-chip">295 personer · 1700–2018</div>
-    <button id="root-home-pill" class="pill home-pill" type="button" title="Återgå till din hem-person i trädet"></button>
+    <div class="top-left-row">
+      <button id="next-steps-toggle" class="pill next-steps-toggle" type="button" aria-expanded="false" aria-controls="next-steps-panel" style="display:none;" title="Visa eller dölj de 5 viktigaste nästa stegen i forskningen">
+        <span class="ns-ico" aria-hidden="true">🧭</span><span class="ns-lbl">Nästa steg</span><span id="next-steps-count" class="ns-badge"></span><span class="ns-chev" aria-hidden="true">▾</span>
+      </button>
+      <button id="root-home-pill" class="pill home-pill" type="button" title="Återgå till din hem-person i trädet"></button>
+    </div>
+    <section id="next-steps-panel" class="next-steps-panel" aria-label="Nästa steg i forskningen" style="display:none;"></section>
   </div>
 
   <!-- Top Center: Google-style Direct Search Bar -->
@@ -60,9 +65,6 @@
       </div>
     </div>
   </div>
-
-  <!-- Branch Legend (Tree view only) -->
-  <div id="branch-legend" class="branch-legend"></div>
 
   <!-- VIEW 1: TREE (Fan Chart & Pedigree) -->
   <div id="view-tree" class="view-layer active">
