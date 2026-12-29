@@ -695,6 +695,7 @@
   }
 
   const nextSteps = Array.isArray(TREE_DATA.nextSteps) ? TREE_DATA.nextSteps : [];
+  const manualNextSteps = Array.isArray(TREE_DATA.manualNextSteps) ? TREE_DATA.manualNextSteps : [];
   const nextStepsToggle = document.getElementById('next-steps-toggle');
   const nextStepsPanel = document.getElementById('next-steps-panel');
   const nextStepsCount = document.getElementById('next-steps-count');
@@ -716,30 +717,57 @@
     ? (getSavedNextStepsOpen() !== null ? getSavedNextStepsOpen() : true)
     : false;
 
+  function renderNextStepItemHtml(it, badgeHtml, extraCls) {
+    const validIds = (it.personIds || []).filter(pid => indis[pid]);
+    const clickable = validIds.length > 0;
+    const chips = validIds.map(pid =>
+      `<button type="button" class="ns-person-chip" data-pid="${esc(pid)}">${esc(indis[pid].name)} →</button>`
+    ).join('');
+    const urgentBadge = it.urgent && it.urgentBadge
+      ? `<span class="ns-urgent-badge">${esc(it.urgentBadge)}</span>`
+      : '';
+    return `<li class="ns-item${extraCls ? ' ' + extraCls : ''}${clickable ? ' clickable' : ''}"${clickable ? ` data-pid="${esc(validIds[0])}"` : ''}>
+      ${badgeHtml}
+      <div class="ns-body">
+        <div class="ns-item-title">${esc(it.title || '')}${urgentBadge}</div>
+        ${it.detail ? `<div class="ns-item-detail">${esc(it.detail)}</div>` : ''}
+        ${chips ? `<div class="ns-people">${chips}</div>` : ''}
+      </div>
+    </li>`;
+  }
+
   function renderNextSteps() {
     if (!nextStepsPanel || !nextStepsToggle) return;
-    if (!nextSteps.length) {
+    const hasAny = nextSteps.length > 0 || manualNextSteps.length > 0;
+    if (!hasAny) {
       nextStepsToggle.style.display = 'none';
       nextStepsPanel.style.display = 'none';
       return;
     }
-    if (nextStepsCount) nextStepsCount.textContent = String(nextSteps.length);
-    const itemsHtml = nextSteps.map((it, idx) => {
-      const validIds = (it.personIds || []).filter(pid => indis[pid]);
-      const clickable = validIds.length > 0;
-      const chips = validIds.map(pid =>
-        `<button type="button" class="ns-person-chip" data-pid="${esc(pid)}">${esc(indis[pid].name)} →</button>`
+    if (nextStepsCount) {
+      nextStepsCount.textContent = (nextSteps.length && manualNextSteps.length)
+        ? `${nextSteps.length}+${manualNextSteps.length}`
+        : String(nextSteps.length || manualNextSteps.length);
+    }
+    let html = '';
+    if (nextSteps.length > 0) {
+      const itemsHtml = nextSteps.map((it, idx) =>
+        renderNextStepItemHtml(it, `<span class="ns-num">${idx + 1}</span>`, '')
       ).join('');
-      return `<li class="ns-item${clickable ? ' clickable' : ''}"${clickable ? ` data-pid="${esc(validIds[0])}"` : ''}>
-        <span class="ns-num">${idx + 1}</span>
-        <div class="ns-body">
-          <div class="ns-item-title">${esc(it.title || '')}</div>
-          ${it.detail ? `<div class="ns-item-detail">${esc(it.detail)}</div>` : ''}
-          ${chips ? `<div class="ns-people">${chips}</div>` : ''}
-        </div>
-      </li>`;
-    }).join('');
-    nextStepsPanel.innerHTML = `<div class="ns-head"><span class="ns-title">Topp ${nextSteps.length} · Nästa steg</span><span class="ns-sub">från TODO.md</span></div><ol class="ns-list">${itemsHtml}</ol>`;
+      html += `<div class="ns-head"><span class="ns-title">Topp ${nextSteps.length} · Nästa steg</span><span class="ns-sub">från TODO.md</span></div><ol class="ns-list">${itemsHtml}</ol>`;
+    }
+    if (manualNextSteps.length > 0) {
+      const manualHtml = manualNextSteps.map(it =>
+        renderNextStepItemHtml(
+          it,
+          `<span class="ns-num ${it.urgent ? 'ns-num-urgent' : 'ns-num-manual'}" aria-hidden="true">${it.urgent ? '!' : '•'}</span>`,
+          it.urgent ? 'ns-item-urgent' : 'ns-item-manual'
+        )
+      ).join('');
+      const headCls = nextSteps.length > 0 ? 'ns-subhead' : 'ns-head';
+      html += `<div class="${headCls}"><span class="ns-title">Kräver mänsklig insats</span><span class="ns-sub">${manualNextSteps.length} st</span></div><ul class="ns-list ns-manual-list">${manualHtml}</ul>`;
+    }
+    nextStepsPanel.innerHTML = html;
     nextStepsPanel.querySelectorAll('.ns-person-chip').forEach(btn => {
       btn.addEventListener('click', e => {
         e.stopPropagation();
@@ -767,7 +795,7 @@
 
   function syncNextStepsVisibility() {
     if (!nextStepsToggle || !nextStepsPanel) return;
-    const show = state.view === 'tree' && nextSteps.length > 0;
+    const show = state.view === 'tree' && (nextSteps.length > 0 || manualNextSteps.length > 0);
     nextStepsToggle.style.display = show ? 'inline-flex' : 'none';
     nextStepsToggle.setAttribute('aria-expanded', String(show && nextStepsOpen));
     nextStepsPanel.style.display = (show && nextStepsOpen) ? 'block' : 'none';

@@ -352,12 +352,16 @@
     display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
     padding: 0 4px 7px; border-bottom: 1px solid var(--border); margin-bottom: 5px;
   }
+  .ns-subhead {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    padding: 9px 4px 6px; margin-top: 6px; border-top: 1px solid var(--border);
+  }
   .ns-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); }
   .ns-sub { font-size: 10.5px; color: var(--ink-muted); }
   .ns-list { display: flex; flex-direction: column; gap: 3px; list-style: none; margin: 0; padding: 0; }
   .ns-item {
     display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start;
-    padding: 7px 6px; border-radius: 10px; transition: background .12s;
+    padding: 6px 6px; border-radius: 10px; transition: background .12s;
   }
   .ns-item.clickable { cursor: pointer; }
   .ns-item:hover { background: rgba(31,30,27,0.05); }
@@ -366,6 +370,18 @@
     background: var(--accent-soft); color: var(--accent);
     display: inline-flex; align-items: center; justify-content: center;
     font-size: 11px; font-weight: 700; flex-shrink: 0;
+  }
+  .ns-num-manual { background: rgba(120,113,108,0.14); color: var(--ink-muted); font-size: 13px; }
+  .ns-num-urgent { background: rgba(217,119,6,0.18); color: #B45309; }
+  .ns-urgent-badge {
+    display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+    font-size: 10px; font-weight: 600; vertical-align: middle;
+    background: rgba(217,119,6,0.16); color: #92400E; border: 1px solid rgba(217,119,6,0.32);
+  }
+  :root[data-theme="dark"] .ns-num-manual { background: rgba(255,255,255,0.10); color: #D6D3CE; }
+  :root[data-theme="dark"] .ns-num-urgent { background: rgba(245,158,11,0.22); color: #FBBF24; }
+  :root[data-theme="dark"] .ns-urgent-badge {
+    background: rgba(245,158,11,0.16); color: #FCD34D; border-color: rgba(245,158,11,0.35);
   }
   .ns-body { min-width: 0; }
   .ns-item-title { font-size: 12.2px; font-weight: 600; color: var(--ink); line-height: 1.3; }

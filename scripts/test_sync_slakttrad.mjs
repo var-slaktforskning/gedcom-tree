@@ -424,6 +424,68 @@ try {
     assert.match(r.stderr, /har 3 öppna punkt\(er\)/);
   });
 
+  test('TODO.md "Topp 10": 10 öppna punkter ger 0 varningar och [nextSteps=5] samt rensar (–) & extraherar Nästa:', () => {
+    const f = writeGed('todo_top10.ged', [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Anna /Test/',
+      '0 @I2@ INDI',
+      '1 NAME Erik /Test/',
+      '0 TRLR',
+    ]);
+    const todo = path.join(tmpDir, 'TODO_top10.md');
+    fs.writeFileSync(todo, [
+      '# TODO',
+      '',
+      '## Topp 10 – Nästa steg i forskningen',
+      '- [ ] **Exempelsocken (`@I1@`–`@I2@`):** Tidigare fynd klara. Nästa: kontrollera födelseboken 1720–1725.',
+      '- [ ] **Spår 2 (`@I1@`):** Sök vigsel 1750.',
+      '- [ ] **Spår 3:** Sök bouppteckning.',
+      '- [ ] **Spår 4:** Granska mantalslängd.',
+      '- [ ] **Spår 5:** Läs husförhörslängd.',
+      '- [ ] **Spår 6:** Läs flyttningslängd.',
+      '- [ ] **Spår 7:** Kontrollera faddrar.',
+      '- [ ] **Spår 8:** Sök i SCB-utdrag.',
+      '- [ ] **Spår 9:** Läs mönsterrulla.',
+      '- [ ] **Spår 10:** Sök i dombok.',
+      '',
+      '---',
+      '',
+      '## Kräver mänsklig insats / fysiskt arkiv',
+      '- [ ] **[TIDSKRITISKT t.o.m. 2027-01-02 – Test]:** Spara skärmdumpar för `@I1@`.',
+      '- [ ] **Stadsarkiv (`@I2@`):** Beställ fattigvårdsprotokoll 1903–1920.',
+    ].join('\n'), 'utf8');
+    const r = spawnSync(process.execPath, [SYNC_SCRIPT, '--check', `--gedcom=${f}`, `--todo=${todo}`], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `Förväntade exit 0, fick ${r.status}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /\[nextSteps=5\]/);
+    assert.match(r.stdout, /\[manualNextSteps=2\]/);
+    assert.doesNotMatch(r.stderr, /VARNING: TODO\.md/);
+  });
+
+  test('TODO.md "Kräver mänsklig insats": ogiltigt @I99999@-ID stoppas med exit 1', () => {
+    const f = writeGed('todo_manual_bad.ged', [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Anna /Test/',
+      '0 TRLR',
+    ]);
+    const todo = path.join(tmpDir, 'TODO_manual_bad.md');
+    fs.writeFileSync(todo, [
+      '## Topp 5 – Nästa steg i forskningen',
+      '- [ ] **Spår 1 (`@I1@`):** Ok.',
+      '- [ ] **Spår 2:** Ok.',
+      '- [ ] **Spår 3:** Ok.',
+      '- [ ] **Spår 4:** Ok.',
+      '- [ ] **Spår 5:** Ok.',
+      '',
+      '## Kräver mänsklig insats / fysiskt arkiv',
+      '- [ ] **Ogiltigt ID (`@I99999@`):** Ska stoppas.',
+    ].join('\n'), 'utf8');
+    const r = spawnSync(process.execPath, [SYNC_SCRIPT, '--check', `--gedcom=${f}`, `--todo=${todo}`], { encoding: 'utf8' });
+    assert.equal(r.status, 1, `Förväntade exit 1, fick ${r.status}`);
+    assert.match(r.stderr, /Kräver mänsklig insats.*ogiltigt person-ID @I99999@/);
+  });
+
   // Ladda helper-logiken för sammanfattning av hemorter direkt ur web/app.js
   const appJsSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8');
   const resiMatch = appJsSrc.match(/\/\* RESIDENCE_SUMMARY_START \*\/([\s\S]*?)\/\* RESIDENCE_SUMMARY_END \*\//);

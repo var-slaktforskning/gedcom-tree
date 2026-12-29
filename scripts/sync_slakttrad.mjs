@@ -1143,87 +1143,137 @@ function cleanInlineMarkdown(text) {
     .trim();
 }
 
+function parseTodoItemLine(rawItem, indis, errors, sectionLabel) {
+  const personIds = [];
+  for (const pm of rawItem.matchAll(/@I\d+@/g)) {
+    const pid = pm[0];
+    if (!personIds.includes(pid)) personIds.push(pid);
+  }
+  for (const pid of personIds) {
+    if (!indis[pid]) {
+      errors.push(`TODO.md ("${sectionLabel}"): ogiltigt person-ID ${pid} saknas i GEDCOM.`);
+    }
+  }
+
+  let title = '';
+  let detail = '';
+  const boldColon = rawItem.match(/^\*\*(.+?)\*\*\s*:?\s*(.*)$/);
+  if (boldColon) {
+    title = boldColon[1].replace(/:+\s*$/, '').trim();
+    detail = boldColon[2].replace(/^[–—-]\s*/, '').trim();
+  } else {
+    const sep = rawItem.match(/^(.+?):\s+(.+)$/);
+    if (sep) {
+      title = sep[1].trim();
+      detail = sep[2].trim();
+    } else {
+      title = rawItem.trim();
+    }
+  }
+
+  // Strip ID tokens (including ranges like @I1@–@I2@) and empty parentheses from the human-readable title.
+  title = cleanInlineMarkdown(title)
+    .replace(/@I\d+@(?:\s*[/,&–—-]\s*@I\d+@)*/g, '')
+    .replace(/\(\s*[,;/&\s–—-]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.:;!?])/g, '$1')
+    .trim();
+
+  // Detect leading urgent/time-critical prefix such as [TIDSKRITISKT t.o.m. 2027-01-02 – ...]
+  let urgent = false;
+  let urgentBadge = '';
+  const urgentMatch = title.match(/^\[(TIDSKRITISKT|BRÅDSKANDE)(?:\s+([^\]]+))?\]\s*(.*)$/i);
+  if (urgentMatch) {
+    urgent = true;
+    const rawDetailBadge = (urgentMatch[2] || '').replace(/^[–—-]\s*/, '').trim();
+    const restTitle = (urgentMatch[3] || '').replace(/^[:–—-]\s*/, '').trim();
+    if (restTitle) {
+      urgentBadge = rawDetailBadge || 'Tidskritiskt';
+      title = restTitle;
+    } else {
+      urgentBadge = 'Tidskritiskt';
+      title = rawDetailBadge || urgentMatch[1];
+    }
+  }
+
+  detail = cleanInlineMarkdown(detail)
+    .replace(/,\s*föräldrar\s+@I\d+@(?:\s*[/,&]\s*@I\d+@)*/gi, '')
+    .replace(/\(\s*(?:föräldrar\s+)?@I\d+@(?:\s*[/,&]\s*@I\d+@)*\s*\)/gi, '')
+    .replace(/@I\d+@(?:\s*[/,&–—-]\s*@I\d+@)*/g, '')
+    .replace(/\(\s*[,;/&\s–—-]*\)/g, '')
+    .replace(/,\s*\)/g, ')')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.:;!?])/g, '$1')
+    .trim();
+
+  // Keep only the concrete action sentence when an explicit "Nästa:" / "Nästa steg:" / "Gör:" marker is present.
+  const actionMatch = detail.match(/(?:^|[.!?]\s+)(?:Nästa(?:\s+steg)?|Gör)\s*:\s*(.+)$/i);
+  if (actionMatch && actionMatch[1]) {
+    const act = actionMatch[1].trim();
+    detail = act ? act.charAt(0).toUpperCase() + act.slice(1) : '';
+  }
+
+  const item = { title, detail, personIds };
+  if (urgent) {
+    item.urgent = true;
+    item.urgentBadge = urgentBadge;
+  }
+  return item;
+}
+
 function parseNextStepsFromTodo(todoPath, indis, errors, warnings) {
   if (!todoPath || !fs.existsSync(todoPath)) {
-    return { foundSection: false, items: [] };
+    return { foundSection: false, items: [], manualItems: [] };
   }
   const raw = fs.readFileSync(todoPath, 'utf8').replace(/^\ufeff/, '');
   const lines = raw.split(/\r?\n/);
-  let inSection = false;
+  let activeMode = null; // 'agent' | 'manual' | null
   let foundSection = false;
+  let expectedCount = 5;
   const openLines = [];
+  const manualLines = [];
 
   for (const line of lines) {
-    if (!inSection) {
-      if (/^##\s+(?:Topp\s*\d+\s*[–—-]\s*)?Nästa steg\b/i.test(line)) {
-        inSection = true;
-        foundSection = true;
-      }
+    if (/^---\s*$/.test(line)) {
+      activeMode = null;
       continue;
     }
-    if (/^##\s+/.test(line) || /^---\s*$/.test(line)) break;
+    if (/^##\s+/.test(line)) {
+      const agentMatch = line.match(/^##\s+(?:Topp\s*(\d+)\s*[–—-]\s*)?Nästa steg\b/i);
+      if (agentMatch) {
+        activeMode = 'agent';
+        foundSection = true;
+        expectedCount = Number(agentMatch[1]) || 5;
+        continue;
+      }
+      if (/^##\s+(?:Kräver mänsklig insats|Fysiska arkiv|Manuella uppgifter|Tidskritiska fönster)\b/i.test(line)) {
+        activeMode = 'manual';
+        continue;
+      }
+      activeMode = null;
+      continue;
+    }
+    if (!activeMode) continue;
     const m = line.match(/^\s*-\s+\[\s\]\s+(.+)$/);
-    if (m) openLines.push(m[1].trim());
+    if (!m) continue;
+    if (activeMode === 'agent') openLines.push(m[1].trim());
+    else if (activeMode === 'manual') manualLines.push(m[1].trim());
   }
 
-  if (!foundSection) return { foundSection: false, items: [] };
+  const items = foundSection
+    ? openLines.map(rawItem => parseTodoItemLine(rawItem, indis, errors, 'Nästa steg'))
+    : [];
+  const manualItems = manualLines.map(rawItem =>
+    parseTodoItemLine(rawItem, indis, errors, 'Kräver mänsklig insats')
+  );
 
-  const items = [];
-  for (const rawItem of openLines) {
-    const personIds = [];
-    for (const pm of rawItem.matchAll(/@I\d+@/g)) {
-      const pid = pm[0];
-      if (!personIds.includes(pid)) personIds.push(pid);
-    }
-    for (const pid of personIds) {
-      if (!indis[pid]) {
-        errors.push(`TODO.md ("Nästa steg"): ogiltigt person-ID ${pid} saknas i GEDCOM.`);
-      }
-    }
-
-    let title = '';
-    let detail = '';
-    const boldColon = rawItem.match(/^\*\*(.+?)\*\*\s*:?\s*(.*)$/);
-    if (boldColon) {
-      title = boldColon[1].replace(/:+\s*$/, '').trim();
-      detail = boldColon[2].replace(/^[–—-]\s*/, '').trim();
-    } else {
-      const sep = rawItem.match(/^(.+?):\s+(.+)$/);
-      if (sep) {
-        title = sep[1].trim();
-        detail = sep[2].trim();
-      } else {
-        title = rawItem.trim();
-      }
-    }
-
-    // Strip ID tokens and empty parentheses from the human-readable title, keep detail clean.
-    title = cleanInlineMarkdown(title)
-      .replace(/@I\d+@/g, '')
-      .replace(/\(\s*[,;/&\s]*\)/g, '')
-      .replace(/\s+/g, ' ')
-      .replace(/\s+([,.:;!?])/g, '$1')
-      .trim();
-    detail = cleanInlineMarkdown(detail)
-      .replace(/,\s*föräldrar\s+@I\d+@(?:\s*[/,&]\s*@I\d+@)*/gi, '')
-      .replace(/\(\s*(?:föräldrar\s+)?@I\d+@(?:\s*[/,&]\s*@I\d+@)*\s*\)/gi, '')
-      .replace(/@I\d+@(?:\s*[/,&]\s*@I\d+@)*/g, '')
-      .replace(/\(\s*[,;/&\s]*\)/g, '')
-      .replace(/,\s*\)/g, ')')
-      .replace(/\s+/g, ' ')
-      .replace(/\s+([,.:;!?])/g, '$1')
-      .trim();
-
-    items.push({ title, detail, personIds });
-  }
-
-  if (openLines.length !== 5) {
+  if (foundSection && openLines.length !== expectedCount) {
     warnings.push(
-      `TODO.md ("Nästa steg") har ${openLines.length} öppna punkt(er) (rekommenderat: 5). Uppdatera listan i TODO.md.`
+      `TODO.md ("Nästa steg") har ${openLines.length} öppna punkt(er) (rekommenderat: ${expectedCount}). Uppdatera listan i TODO.md.`
     );
   }
 
-  return { foundSection: true, items: items.slice(0, 5) };
+  return { foundSection, items: items.slice(0, 5), manualItems };
 }
 
 function validateRepoHygiene(stats, config) {
@@ -1482,6 +1532,7 @@ function main() {
   const activeTodoPath = customTodoPath || (customGedcomPath ? null : path.join(DATA_ROOT, 'TODO.md'));
   const nextStepsRes = parseNextStepsFromTodo(activeTodoPath, treeData.indis, todoErrors, todoWarnings);
   treeData.nextSteps = nextStepsRes.items;
+  treeData.manualNextSteps = nextStepsRes.manualItems || [];
   if (todoWarnings.length > 0) {
     for (const tw of todoWarnings) {
       console.warn(`VARNING: ${tw}`);
@@ -1516,7 +1567,7 @@ function main() {
         console.warn('VARNING: GEDCOM-lintern/auditen avbröts:', e.message);
       }
     }
-    console.log(`GEDCOM fixture OK (--check --gedcom)${nextStepsRes.foundSection ? ` [nextSteps=${treeData.nextSteps.length}]` : ''}.`);
+    console.log(`GEDCOM fixture OK (--check --gedcom)${nextStepsRes.foundSection ? ` [nextSteps=${treeData.nextSteps.length}]` : ''}${treeData.manualNextSteps.length ? ` [manualNextSteps=${treeData.manualNextSteps.length}]` : ''}.`);
     return;
   }
 
