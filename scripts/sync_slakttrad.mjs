@@ -943,16 +943,23 @@ function buildTreeData(parsed, config) {
   let asymSpouse = 0;
   let asymChild = 0;
 
-  // Validate ASSO references on INDI records
+  // Validate and collect ASSO references on INDI records
   for (const rec of records) {
     if (rec.tag === 'INDI' && rec.xref) {
+      const assos = [];
       for (const an of rec.children.filter(c => c.tag === 'ASSO')) {
         const av = an.val.trim();
-        if (/^@[^@]+@$/.test(av) && !indis[av]) {
-          dangling++;
-          errors.push(`Bruten ASSO-referens: ${rec.xref} -> ${av} (rad ${an.lineNo})`);
+        if (/^@[^@]+@$/.test(av)) {
+          if (!indis[av]) {
+            dangling++;
+            errors.push(`Bruten ASSO-referens: ${rec.xref} -> ${av} (rad ${an.lineNo})`);
+          } else {
+            const rela = childVal(an, 'RELA') || 'Kopplad person';
+            assos.push({ id: av, rela });
+          }
         }
       }
+      if (assos.length && indis[rec.xref]) indis[rec.xref].assos = assos;
     }
   }
 
@@ -1382,7 +1389,13 @@ function main() {
       process.exit(1);
     }
     if (customBilderDir) checkLargeSourcePngs(customBilderDir);
-    if (runLintInFixture) runLintAndAudit(parsed, treeData, config, customGedcomPath ? path.dirname(customGedcomPath) : DATA_ROOT);
+    if (runLintInFixture) {
+      try {
+        runLintAndAudit(parsed, treeData, config, customGedcomPath ? path.dirname(customGedcomPath) : DATA_ROOT);
+      } catch (e) {
+        console.warn('VARNING: GEDCOM-lintern/auditen avbröts:', e.message);
+      }
+    }
     console.log('GEDCOM fixture OK (--check --gedcom).');
     return;
   }
@@ -1403,7 +1416,11 @@ function main() {
   checkLargeSourcePngs(customBilderDir || path.join(REPO_ROOT, 'kallor', 'bilder'));
 
   // Semantisk/biologisk GEDCOM-linter + käll-audit (alltid mjuka varningar, aldrig exit 1).
-  runLintAndAudit(parsed, treeData, config, DATA_ROOT);
+  try {
+    runLintAndAudit(parsed, treeData, config, DATA_ROOT);
+  } catch (e) {
+    console.warn('VARNING: GEDCOM-lintern/auditen avbröts:', e.message);
+  }
 
   const hygieneErrors = validateRepoHygiene(stats, config);
   if (configErrors.length > 0 || parsed.errors.length > 0 || hygieneErrors.length > 0 || photoSizeFailed) {

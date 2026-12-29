@@ -268,6 +268,21 @@ export function normalizeSwedishName(name) {
   return `${parts[0]} ${parts[parts.length - 1]}`;
 }
 
+function getSwedishNameKeys(name) {
+  const cleaned = String(name || "").replace(/\//g, " ").replace(/\([^)]*\)/g, " ").trim();
+  if (!cleaned) return [];
+  const parts = cleaned.split(/\s+/).map(normalizeSwedishToken).filter(Boolean);
+  if (parts.length < 2) return [];
+  const keys = new Set();
+  keys.add(`${parts[0]} ${parts[parts.length - 1]}`);
+  // For 3+ parts where the second part is a patronymic (e.g. "Jonas Nilsson Skog"),
+  // also index "first patronymic" to match records omitting the farm/soldier name.
+  if (parts.length >= 3 && /(?:son|doter)$/.test(parts[1])) {
+    keys.add(`${parts[0]} ${parts[1]}`);
+  }
+  return [...keys];
+}
+
 function getAllDateNodes(node, parentTag = "", out = []) {
   for (const ch of node.children || []) {
     if (ch.tag === "DATE") {
@@ -475,7 +490,7 @@ export function lintGedcom(records, treeData, config = {}, options = {}) {
           push("W-JULIAN-CAL", owner, `${d.parentTag} DATE "${d.value}" använder @#DJULIAN@ efter 1 mars 1753.`);
           break;
         }
-        if (pt.year === 1753 && pt.month === 2 && pt.day && pt.day >= 18 && pt.day <= 28) {
+        if (!info.isJulianEsc && pt.year === 1753 && pt.month === 2 && pt.day && pt.day >= 18 && pt.day <= 28) {
           push("W-JULIAN-CAL", owner, `${d.parentTag} DATE "${d.value}" infaller i det överhoppade datumspannet 18–28 feb 1753 (Sverige gick från 17 feb till 1 mars).`);
           break;
         }
@@ -486,12 +501,15 @@ export function lintGedcom(records, treeData, config = {}, options = {}) {
   // 9: W-DUP-CANDIDATE (normalized spelling + patronymics, birth year ±2)
   const buckets = new Map();
   for (const [id, p] of Object.entries(indis)) {
-    const norm = normalizeSwedishName(p.name);
+    const keys = getSwedishNameKeys(p.name);
     const by = typeof p.birtYear === "number" ? p.birtYear : null;
-    if (!norm || !norm.includes(" ") || by === null) continue;
-    if (!buckets.has(norm)) buckets.set(norm, []);
-    buckets.get(norm).push({ id, name: p.name, sex: p.sex || "", by });
+    if (!keys.length || by === null) continue;
+    for (const norm of keys) {
+      if (!buckets.has(norm)) buckets.set(norm, []);
+      buckets.get(norm).push({ id, name: p.name, sex: p.sex || "", by });
+    }
   }
+  const seenPairs = new Set();
   for (const list of buckets.values()) {
     if (list.length < 2) continue;
     list.sort((a, b) => a.id.localeCompare(b.id));
@@ -499,9 +517,12 @@ export function lintGedcom(records, treeData, config = {}, options = {}) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];
         const b = list[j];
+        if (a.id === b.id) continue;
         if (a.sex && b.sex && a.sex !== b.sex) continue;
         if (Math.abs(a.by - b.by) <= 2) {
           const pairId = `${a.id}/${b.id}`;
+          if (seenPairs.has(pairId)) continue;
+          seenPairs.add(pairId);
           push("W-DUP-CANDIDATE", pairId, `Möjlig dubblett: ${a.name} (${a.id}, f. ${a.by}) ↔ ${b.name} (${b.id}, f. ${b.by}).`);
         }
       }

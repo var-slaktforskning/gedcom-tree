@@ -265,6 +265,8 @@ try {
       '1 SEX F',
       '1 BIRT',
       '2 DATE 1880',
+      '1 ASSO @I2@',
+      '2 RELA Fadder',
       '1 FAMS @F1@',
       '0 @I2@ INDI',
       '1 NAME Erik /Olsson/',
@@ -313,6 +315,7 @@ try {
       assert.ok(!seenSlugs.has(person.slug), `Dubblett av slug: ${person.slug}`);
       seenSlugs.add(person.slug);
     }
+    assert.deepEqual(data.indis['@I1@'].assos, [{ id: '@I2@', rela: 'Fadder' }], 'Förväntade ASSO-koppling i tree-data.json');
 
     const publishScript = path.join(__dirname, 'build_publish.mjs');
     const pubRes = spawnSync(process.execPath, [publishScript, `--root=${tmpDataDir}`], {

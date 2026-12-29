@@ -2182,6 +2182,29 @@
           fm.chil.filter(cid => indis[cid]).forEach(cid => html += relCard(indis[cid], 'Barn'));
         });
       }
+
+      // FAN / ASSO links (outgoing & reverse)
+      const fanLinks = [];
+      (p.assos || []).forEach(a => {
+        if (a && a.id && indis[a.id]) fanLinks.push({ pid: a.id, role: a.rela || 'Kopplad person' });
+      });
+      Object.values(indis).forEach(other => {
+        if (!other || other.id === p.id || !other.assos) return;
+        other.assos.forEach(a => {
+          if (a && a.id === p.id) {
+            const revRole = /fadder/i.test(a.rela || '')
+              ? `${a.rela} åt ${p.name}`
+              : `${a.rela || 'Kopplad'} (${p.name})`;
+            if (!fanLinks.some(x => x.pid === other.id && x.role === revRole)) {
+              fanLinks.push({ pid: other.id, role: revRole });
+            }
+          }
+        });
+      });
+      if (fanLinks.length) {
+        html += `<div class="section-hdr">Faddrar &amp; kopplade personer (FAN)</div>`;
+        fanLinks.forEach(({ pid, role }) => { html += relCard(indis[pid], role); });
+      }
       body.innerHTML = html;
       body.querySelectorAll('.rel-card').forEach(c => c.addEventListener('click', () => openPerson(c.dataset.pid)));
     }
@@ -2248,11 +2271,15 @@
           const mCls = (st.coord ? ' mappable' : '') + (st.minor ? ' minor' : '');
           const pinTag = st.stepNo ? `<span class="event-pin-tag">📍 #${st.stepNo}</span>` : '';
           const minorTag = st.minor ? `<span class="minor-badge">${st.kind === 'CENS' ? 'Husförhör / arkiv' : 'Detalj'}</span>` : '';
+          const srcHtml = (st.sources && st.sources.length)
+            ? `<div class="event-sources">${st.sources.map(s => `<div class="event-src-item">📚 ${esc(s)}</div>`).join('')}</div>`
+            : '';
           return `<div class="event-row${mCls}"${st.stepNo ? ` data-step="${st.stepNo}" title="Klicka för att visa stopp #${st.stepNo} på kartan"` : ''}>
             <div class="event-yr">${esc(yr)}</div>
             <div style="min-width:0;flex:1;">
               <div style="font-weight:600">${esc(st.label)}${minorTag}${pinTag}</div>
               ${desc ? `<div style="font-size:12.5px;color:var(--ink-soft)">${esc(desc)}</div>` : ''}
+              ${srcHtml}
             </div>
           </div>`;
         }).join('');
@@ -2269,6 +2296,7 @@
       if (evMapBtn) evMapBtn.addEventListener('click', () => openPersonJourney(p.id));
       const evMinBtn = document.getElementById('ev-toggle-minor');
       if (evMinBtn) evMinBtn.addEventListener('click', () => toggleMinorEvents());
+      body.querySelectorAll('.event-sources').forEach(el => el.addEventListener('click', e => e.stopPropagation()));
       body.querySelectorAll('.event-row.mappable').forEach(row => row.addEventListener('click', () => {
         openPersonJourney(p.id, Number(row.dataset.step));
       }));
