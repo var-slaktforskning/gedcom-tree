@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { lintGedcom, buildSourceAudit, formatAuditMarkdown } from './lint_gedcom.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,6 +45,11 @@ const configArg = process.argv.find(a => a.startsWith('--config='));
 const customConfigPath = configArg ? path.resolve(configArg.slice('--config='.length)) : null;
 const bilderDirArg = process.argv.find(a => a.startsWith('--bilder-dir='));
 const customBilderDir = bilderDirArg ? path.resolve(bilderDirArg.slice('--bilder-dir='.length)) : null;
+const auditOutArg = process.argv.find(a => a.startsWith('--audit-out='));
+const auditOutPath = auditOutArg ? path.resolve(auditOutArg.slice('--audit-out='.length)) : null;
+const runLintInFixture = process.argv.includes('--lint') || Boolean(auditOutPath);
+const kallorWarnArg = process.argv.find(a => a.startsWith('--kallor-warn-mb='));
+const customKallorWarnMB = kallorWarnArg ? Number(kallorWarnArg.slice('--kallor-warn-mb='.length)) : undefined;
 const PNG_WARN_BYTES = 1024 * 1024; // 1 MB (mjuk varning för PNG-skärmdumpar i kallor/bilder/)
 
 const DEFAULT_SITE_CONFIG = {
@@ -151,7 +157,7 @@ function loadSiteConfig(errors) {
       }
     });
   }
-  if (!Array.isArray(cfg.regionLabels)) {
+  if (raw.regionLabels !== undefined && !Array.isArray(cfg.regionLabels)) {
     errors.push(`${cfgName}: "regionLabels" måste vara en array.`);
     cfg.regionLabels = [];
   } else {
@@ -161,6 +167,21 @@ function loadSiteConfig(errors) {
         errors.push(`${cfgName}: regionLabels[${idx}] måste ha icke-tom sträng "t" samt numeriska "lat" och "lon".`);
       }
     });
+  }
+  if (raw.lintIgnore !== undefined) {
+    if (!Array.isArray(raw.lintIgnore)) {
+      errors.push(`${cfgName}: "lintIgnore" måste vara en array av { code, id }-objekt.`);
+    } else {
+      raw.lintIgnore.forEach((item, idx) => {
+        if (!item || typeof item !== 'object' || typeof item.code !== 'string' || !item.code.trim() ||
+            typeof item.id !== 'string' || !item.id.trim()) {
+          errors.push(`${cfgName}: lintIgnore[${idx}] måste ha icke-tomma strängfälten "code" och "id".`);
+        }
+      });
+    }
+  }
+  if (raw.kallorWarnMB !== undefined && (typeof raw.kallorWarnMB !== 'number' || !Number.isFinite(raw.kallorWarnMB) || raw.kallorWarnMB <= 0)) {
+    errors.push(`${cfgName}: "kallorWarnMB" måste vara ett positivt tal.`);
   }
   return cfg;
 }
@@ -1302,6 +1323,32 @@ function checkLargeSourcePngs(bilderDir) {
   }
 }
 
+function runLintAndAudit(parsed, treeData, config, dataRoot) {
+  const lintOpts = {
+    dataRoot,
+    ...(typeof customKallorWarnMB === 'number' && Number.isFinite(customKallorWarnMB) && customKallorWarnMB > 0
+      ? { kallorWarnMB: customKallorWarnMB }
+      : {}),
+  };
+  const lintRes = lintGedcom(parsed.records, treeData, config, lintOpts);
+  const audit = buildSourceAudit(parsed.records, treeData, config);
+  console.log(
+    `GEDCOM lint: ${lintRes.active.length} varning(ar) (kvitterade=${lintRes.suppressed.length}) | ` +
+    `Käll-audit: BIRT 2 SOUR=${audit.birtWithSour}/${audit.birtTotal}, MARR 2 SOUR=${audit.marrWithSour}/${audit.marrTotal}`
+  );
+  for (const w of lintRes.active.slice(0, 25)) {
+    console.warn(`  [${w.code}] ${w.id}: ${w.message}`);
+  }
+  if (lintRes.active.length > 25) {
+    console.warn(`  ... och ${lintRes.active.length - 25} till`);
+  }
+  if (auditOutPath) {
+    fs.mkdirSync(path.dirname(auditOutPath), { recursive: true });
+    fs.writeFileSync(auditOutPath, formatAuditMarkdown(audit, lintRes), 'utf8');
+    console.log(`Skrev käll-audit & linterrapport: ${auditOutPath}`);
+  }
+}
+
 function main() {
   if (customGedcomPath && !checkOnly) {
     console.error('--gedcom=<fil> får enbart användas tillsammans med --check.');
@@ -1335,6 +1382,7 @@ function main() {
       process.exit(1);
     }
     if (customBilderDir) checkLargeSourcePngs(customBilderDir);
+    if (runLintInFixture) runLintAndAudit(parsed, treeData, config, customGedcomPath ? path.dirname(customGedcomPath) : DATA_ROOT);
     console.log('GEDCOM fixture OK (--check --gedcom).');
     return;
   }
@@ -1353,6 +1401,9 @@ function main() {
 
   // Mjuk varning (icke-fatal) för stora PNG-skärmdumpar (> 1 MB) i kallor/bilder/.
   checkLargeSourcePngs(customBilderDir || path.join(REPO_ROOT, 'kallor', 'bilder'));
+
+  // Semantisk/biologisk GEDCOM-linter + käll-audit (alltid mjuka varningar, aldrig exit 1).
+  runLintAndAudit(parsed, treeData, config, DATA_ROOT);
 
   const hygieneErrors = validateRepoHygiene(stats, config);
   if (configErrors.length > 0 || parsed.errors.length > 0 || hygieneErrors.length > 0 || photoSizeFailed) {

@@ -38,7 +38,16 @@ jobs:
           node-version: 22
 
       - name: Validate GEDCOM, config, hygiene & JS syntax
-        run: node scripts/sync_slakttrad.mjs --check
+        run: node scripts/sync_slakttrad.mjs --check --audit-out=audit-report.md
+
+      - name: Upload GEDCOM audit & linter report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gedcom-audit-report
+          path: audit-report.md
+          retention-days: 30
+          if-no-files-found: ignore
 
       - name: Test publish build (_publish/)
         if: inputs.run_build_publish

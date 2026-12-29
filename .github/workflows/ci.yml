@@ -24,3 +24,6 @@ jobs:
 
       - name: Chat and Access unit tests
         run: node scripts/test_chat.mjs
+
+      - name: GEDCOM linter and audit unit tests
+        run: node scripts/test_lint_gedcom.mjs
