@@ -1,0 +1,12 @@
+# AGENTS.md (Template)
+
+Starter instructions for AI agents working in a private family genealogy repository powered by `var-slaktforskning/gedcom-tree`.
+
+## Core Rules
+
+1. **Always pull before working** (`git pull origin main`) and rebase before pushing.
+2. **Never modify protected original exports** listed under `protectedFiles` in `slakt.config.json`.
+3. **Keep `gedcom/Slakttrad_sammanfogat.ged` clean and minimal** (UTF-8 without BOM, CRLF line endings, max 255 chars per line).
+4. **Validate before pushing:** run `node scripts/sync_slakttrad.mjs` and confirm exit code `0` (`--check` validates without writing files). The engine version is pinned via `"engine"` in `slakt.config.json`.
+5. **Respect privacy:** never publish data about living individuals or copy family records into public repositories.
+6. **Generated artifacts stay git-ignored:** never commit `data/`, `_publish/`, `.engine/`, `web/` (when materialized from the engine), or local `slakttrad.html`.

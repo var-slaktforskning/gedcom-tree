@@ -1,0 +1,45 @@
+name: Validate GEDCOM data repo
+
+on:
+  workflow_call:
+    inputs:
+      sha256:
+        description: Set true if the calling repository uses Git SHA-256 object format.
+        required: false
+        type: boolean
+        default: false
+      run_build_publish:
+        description: Run scripts/build_publish.mjs after validation.
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout data repo (Git SHA-256)
+        if: inputs.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Checkout data repo
+        if: ${{ !inputs.sha256 }}
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate GEDCOM, config, hygiene & JS syntax
+        run: node scripts/sync_slakttrad.mjs --check
+
+      - name: Test publish build (_publish/)
+        if: inputs.run_build_publish
+        run: node scripts/build_publish.mjs

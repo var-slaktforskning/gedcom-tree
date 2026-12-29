@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Interaktivt släktträd</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<link rel="stylesheet" href="web/styles.css" />
+<link rel="stylesheet" href="web/chat.css" />
+</head>
+<body>
+<div id="app">
+  <!-- Top Left: Stats + Home-root Reset -->
+  <div class="top-left">
+    <div id="stat-chip" class="pill stat-chip">295 personer · 1700–2018</div>
+    <button id="root-home-pill" class="pill home-pill" type="button" title="Återgå till din hem-person i trädet"></button>
+  </div>
+
+  <!-- Top Center: Google-style Direct Search Bar -->
+  <div id="search-wrap" class="top-center" role="search">
+    <div class="search-box">
+      <div class="search-input-row">
+        <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7.5"></circle>
+          <line x1="20" y1="20" x2="16.4" y2="16.4"></line>
+        </svg>
+        <input id="search-input" type="text" placeholder="Sök person, plats, #soldat, @ai, @I146@…" autocomplete="off" spellcheck="false" />
+        <kbd class="search-kbd">Ctrl K</kbd>
+        <button id="search-clear" class="search-clear" type="button" title="Rensa / stäng (Esc)" aria-label="Rensa eller stäng sökning">×</button>
+      </div>
+      <div class="search-panel" id="search-panel">
+        <div class="search-chips" id="search-chips"></div>
+        <div id="search-results"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Right: Theme + Filter Menu -->
+  <div class="top-right">
+    <button id="theme-toggle" class="pill search-trigger" style="padding:8px 11px;" title="Byt ljust / mörkt läge (följer systemets standard)">
+      <span id="theme-icon">🌙</span>
+    </button>
+    <div class="filter-wrap">
+      <button id="filter-trigger" class="pill search-trigger" title="Filtrera och markera personer i vyn">
+        <span>⚙</span><span class="filter-lbl">Filter</span><span id="filter-count" class="filter-badge" style="display:none;"></span><span style="font-size:10px;color:var(--ink-muted);">▾</span>
+      </button>
+      <div id="filter-menu" class="filter-menu" aria-hidden="true">
+        <div class="fm-sec">Visa / dölj källager</div>
+        <label class="fm-opt"><input type="checkbox" id="flt-ai" checked /><span>Nya AI-fynd (Riksarkivet)</span><span class="fm-cnt" id="cnt-ai"></span></label>
+        <label class="fm-opt"><input type="checkbox" id="flt-lead" checked /><span>Overifierade ledtrådar (?)</span><span class="fm-cnt" id="cnt-lead"></span></label>
+        <div class="fm-sec">Markera i trädet</div>
+        <label class="fm-opt"><input type="checkbox" id="flt-hl-ai" /><span>✦ Nya AI-fynd</span><span class="fm-cnt" id="cnt-hl-ai"></span></label>
+        <label class="fm-opt"><input type="checkbox" id="flt-cand" /><span>◦ Anor utan föräldrar</span></label>
+        <label class="fm-opt"><input type="checkbox" id="flt-media" /><span>▣ Har sparad källbild</span><span class="fm-cnt" id="cnt-media"></span></label>
+        <label class="fm-opt"><input type="checkbox" id="flt-report" /><span>📄 Har rapport</span><span class="fm-cnt" id="cnt-report"></span></label>
+        <div class="fm-sec">Markera efter tagg</div>
+        <div id="flt-tag-list"></div>
+        <div class="fm-foot"><button type="button" id="flt-reset" class="fm-reset">Återställ standard</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Branch Legend (Tree view only) -->
+  <div id="branch-legend" class="branch-legend"></div>
+
+  <!-- VIEW 1: TREE (Fan Chart & Pedigree) -->
+  <div id="view-tree" class="view-layer active">
+    <svg id="tree-canvas" xmlns="http://www.w3.org/2000/svg">
+      <g id="tree-viewport"></g>
+    </svg>
+  </div>
+
+  <!-- VIEW 2: TIMELINE -->
+  <div id="view-timeline" class="view-layer">
+    <div class="view-scroll">
+      <div class="container-md">
+        <h1 class="page-h1">Tidslinje över släkten</h1>
+        <p class="page-sub" id="timeline-sub">Kronologisk översikt över släktens livshändelser och berättelser.</p>
+        <div class="filter-bar" id="tl-filters">
+          <button class="pill pill-btn active" data-filter="stories">Berättelser &amp; minnen</button>
+          <button class="pill pill-btn" data-filter="events">Livshändelser</button>
+          <button class="pill pill-btn" data-filter="marr">Vigslar</button>
+          <button class="pill pill-btn" data-filter="all">Alla födelser</button>
+          <button type="button" id="tl-minor-toggle" class="minor-toggle" style="display:none;margin-left:auto;" title="Visa eller dölj husförhör, mantalslängder och detaljnotiser">📜 Visa husförhör &amp; detaljer</button>
+        </div>
+        <div id="tl-list" class="tl-spine"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 3: PLACES MAP (Fullscreen Google Maps-style) -->
+  <div id="view-places" class="view-layer">
+    <div class="places-stage">
+      <div id="osm-map" style="display:none;"></div>
+      <svg id="sweden-map" viewBox="0 0 430 390"></svg>
+    </div>
+    <div id="places-overlay" class="places-overlay">
+      <div class="places-ov-head">
+        <div class="places-ov-top">
+          <h1 id="places-title" class="page-h1" style="font-size:18px;margin:0;">Släktens karta</h1>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button id="usa-chip" class="btn-sm" style="display:none;">🌎 USA</button>
+            <button id="places-toggle" class="btn-sm" type="button" title="Fäll ihop / öppna listan">«</button>
+          </div>
+        </div>
+        <div id="places-sub" class="places-ov-sub">Klicka på en markör eller välj en person för att spåra livsresan.</div>
+      </div>
+      <div class="places-ov-body">
+        <div class="journey-bar">
+          <span style="font-size:12px;font-weight:600;color:var(--ink-soft);white-space:nowrap;">🗺 Livsresa:</span>
+          <select id="journey-select" class="journey-select" title="Välj en person för att spåra livshändelser kronologiskt på kartan"></select>
+          <button id="journey-profile-btn" class="btn-sm" style="display:none;">Visa profil</button>
+          <button id="journey-clear-btn" class="btn-sm" style="display:none;">✕ Släktkarta</button>
+        </div>
+        <div class="parish-list-card" id="parish-panel"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 4: GALLERY (Documents, Photos & Reports) -->
+  <div id="view-gallery" class="view-layer">
+    <div class="view-scroll">
+      <div class="container-lg">
+        <h1 class="page-h1">Dokument-, foto- &amp; rapportgalleri</h1>
+        <p class="page-sub" id="gallery-sub">Alla sparade familjefoton, brev, beskurna kyrkboksurklipp, rullor och forskningsrapporter samlade på ett ställe.</p>
+        <div class="gal-toolbar" id="gal-toolbar">
+          <button class="pill pill-btn active" data-gcat="all">Alla</button>
+          <button class="pill pill-btn" data-gcat="photo">📷 Foton</button>
+          <button class="pill pill-btn" data-gcat="letter">✉ Brev &amp; dokument</button>
+          <button class="pill pill-btn" data-gcat="church">📜 Kyrkböcker &amp; rullor</button>
+          <button class="pill pill-btn" data-gcat="report">📄 Rapporter</button>
+          <input id="gal-search" class="gal-search" type="text" placeholder="Filtrera galleri (titel, person, plats)…" autocomplete="off" />
+        </div>
+        <div id="gal-grid" class="gal-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 5: STATISTICS DASHBOARD -->
+  <div id="view-stats" class="view-layer">
+    <div class="view-scroll">
+      <div class="container-lg">
+        <h1 class="page-h1">Släktstatistik &amp; forskningskoll</h1>
+        <p class="page-sub" id="stats-sub">Automatisk analys av hela släktträdet — anförlust per generation, livslängd, namn och livsöden.</p>
+        <div id="stats-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Left: View Mode Switcher -->
+  <div class="pill bottom-left" id="mode-bar">
+    <button class="pill-btn active" data-view="tree">Träd</button>
+    <button class="pill-btn" data-view="timeline">Tidslinje</button>
+    <button class="pill-btn" data-view="places">Karta</button>
+    <button class="pill-btn" data-view="gallery">Galleri</button>
+    <button class="pill-btn" data-view="stats">Statistik</button>
+  </div>
+
+  <!-- Bottom Right: Tree Controls -->
+  <div class="bottom-right" id="tree-controls">
+    <div class="pill select-wrap">
+      <select id="gen-select" class="ctrl-select" title="Antal generationer">
+        <option value="5">5 generationer</option>
+        <option value="6">6 generationer</option>
+        <option value="7">7 generationer</option>
+        <option value="8">8 generationer</option>
+        <option value="9">9 generationer</option>
+        <option value="10">10 generationer</option>
+        <option value="all" selected>Alla generationer</option>
+      </select>
+    </div>
+    <div class="pill select-wrap">
+      <select id="layout-select" class="ctrl-select" title="Trädlayout">
+        <option value="fan" selected>Solfjäder</option>
+        <option value="pedigree">Anträd</option>
+      </select>
+    </div>
+    <div class="pill zoom-pill">
+      <button id="zoom-out" class="pill-btn" title="Zooma ut">−</button>
+      <button id="zoom-reset" class="pill-btn" title="Anpassa till fönster">100%</button>
+      <button id="zoom-in" class="pill-btn" title="Zooma in">+</button>
+    </div>
+  </div>
+  <div id="updated-stamp" class="updated-stamp" aria-live="off"></div>
+
+  <!-- Hover Tooltip -->
+  <div id="tooltip">
+    <div class="tt-name"></div>
+    <div class="tt-meta"></div>
+  </div>
+
+  <!-- Slide-over Person Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div class="drawer-top-row">
+        <div id="d-avatar" class="avatar"></div>
+        <div style="min-width:0;flex:1;">
+          <h2 id="d-name" class="drawer-title"></h2>
+          <div id="d-dates" class="drawer-dates"></div>
+        </div>
+        <button id="d-copy-link" class="drawer-close" title="Kopiera direktlänk till denna person" style="font-size:14px;">🔗</button>
+        <button id="d-search" class="drawer-close" title="Sök person eller plats (Ctrl+K)" style="font-size:15px;">🔍</button>
+        <button id="d-close" class="drawer-close" title="Stäng">×</button>
+      </div>
+      <div class="drawer-actions" id="d-actions"></div>
+    </div>
+    <div class="drawer-tabs" id="d-tabs">
+      <button class="dtab active" data-tab="story">Berättelse</button>
+      <button class="dtab" data-tab="family">Familj</button>
+      <button class="dtab" data-tab="photos" id="dtab-photos" style="display:none;">Foton</button>
+      <button class="dtab" data-tab="sources">Källor</button>
+      <button class="dtab" data-tab="events">Händelser</button>
+    </div>
+    <div class="drawer-body" id="d-body"></div>
+  </aside>
+
+  <!-- Fullscreen Media Lightbox -->
+  <div id="media-lightbox" aria-hidden="true">
+    <div class="lb-topbar">
+      <div class="lb-title" id="lb-title"></div>
+      <div class="lb-ctrls">
+        <span id="lb-counter" style="font-size:12px;color:#BDB5A6;margin-right:4px;font-variant-numeric:tabular-nums;"></span>
+        <button id="lb-zoom-out" class="lb-btn" type="button" title="Zooma ut (−)">−</button>
+        <button id="lb-zoom-reset" class="lb-btn" type="button" title="Återställ zoom (0)">100%</button>
+        <button id="lb-zoom-in" class="lb-btn" type="button" title="Zooma in (+)">+</button>
+        <button id="lb-toggle-tags" class="lb-btn" type="button" title="Visa eller dölj personmarkeringar" style="display:none;">🏷 Ramar</button>
+        <button id="lb-tag-mode" class="lb-btn" type="button" title="Markera och tagga personer i bilden">🏷 Tagga</button>
+        <a id="lb-open-src" class="lb-btn" href="#" target="_blank" rel="noopener" style="display:none;">Riksarkivet ↗</a>
+        <a id="lb-open-raw" class="lb-btn" href="#" target="_blank" rel="noopener">Originalfil ↗</a>
+        <button id="lb-close" class="lb-btn" type="button" title="Stäng (Esc)">✕</button>
+      </div>
+    </div>
+    <div class="lb-main">
+      <div class="lb-stage" id="lb-stage">
+        <button id="lb-prev" class="lb-nav prev" type="button" title="Föregående bild (←)">‹</button>
+        <div id="lb-canvas" class="lb-canvas">
+          <img id="lb-img" src="" alt="" />
+          <div id="lb-tag-layer"></div>
+        </div>
+        <button id="lb-next" class="lb-nav next" type="button" title="Nästa bild (→)">›</button>
+      </div>
+      <aside class="lb-side" id="lb-side"></aside>
+    </div>
+  </div>
+
+  <!-- Report Reader Popup Modal -->
+  <div id="report-modal" aria-hidden="true">
+    <div class="rm-dialog" role="dialog" aria-modal="true" aria-labelledby="rm-title">
+      <div class="rm-hdr">
+        <div class="rm-hdr-meta">
+          <h2 id="rm-title" class="rm-hdr-title"></h2>
+          <div id="rm-path" class="rm-hdr-path"></div>
+        </div>
+        <div class="rm-hdr-acts">
+          <a id="rm-open-raw" class="btn-sm" href="#" target="_blank" rel="noopener">Öppna fil ↗</a>
+          <button id="rm-close" class="drawer-close" title="Stäng (Esc)" style="font-size:20px;">×</button>
+        </div>
+      </div>
+      <div class="rm-body"><article id="rm-content" class="rm-md"></article></div>
+    </div>
+  </div>
+</div>
+
+<script src="data/tree-data.js"></script>
+<script src="web/app.js"></script>
+<script src="web/chat.js"></script>
+</body>
+</html>

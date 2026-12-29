@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Privacy and leak guard
+        run: node scripts/check_privacy.mjs
+
+      - name: Validator and build regression tests
+        run: node scripts/test_sync_slakttrad.mjs
+
+      - name: Chat and Access unit tests
+        run: node scripts/test_chat.mjs

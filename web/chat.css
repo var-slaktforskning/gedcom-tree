@@ -1,0 +1,191 @@
+/* Fråga-chatten. Egen modul så att web/styles.css kan lämnas orörd. */
+.chat-launch {
+  position: fixed;
+  left: 16px;
+  bottom: 72px;
+  z-index: 70;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+.chat-launch:hover,
+.chat-launch:focus-visible {
+  filter: brightness(1.06);
+  outline: 3px solid rgba(59, 82, 73, 0.28);
+  outline-offset: 2px;
+}
+:root[data-theme="dark"] .chat-launch {
+  color: #102019;
+}
+
+.chat-panel {
+  position: fixed;
+  left: 16px;
+  bottom: 128px;
+  z-index: 71;
+  display: none;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(560px, calc(100dvh - 160px));
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+.chat-panel.open { display: flex; }
+.chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+.chat-head h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.2;
+}
+.chat-close {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-log {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-msg {
+  max-width: 94%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 17px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.chat-msg.bot {
+  align-self: flex-start;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.chat-msg.user {
+  align-self: flex-end;
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.chat-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.chat-link {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.chat-form {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+}
+.chat-form button {
+  min-width: 88px;
+  min-height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chat-form button:disabled { opacity: 0.6; cursor: wait; }
+:root[data-theme="dark"] .chat-form button { color: #102019; }
+.chat-note {
+  padding: 0 16px 10px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+@media (max-width: 760px) {
+  .chat-launch {
+    left: auto;
+    right: 10px;
+    bottom: calc(132px + env(safe-area-inset-bottom));
+    min-height: 46px;
+    font-size: 16px;
+  }
+  .chat-panel {
+    left: 8px;
+    right: 8px;
+    bottom: calc(184px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: min(52dvh, calc(100dvh - 250px - env(safe-area-inset-bottom)));
+  }
+  .view-scroll {
+    padding-bottom: calc(176px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 761px) and (max-width: 960px) {
+  .chat-launch { bottom: 78px; }
+  .chat-panel { bottom: 136px; }
+  .view-scroll { padding-bottom: 140px; }
+}
+
+@media (min-width: 961px) {
+  .view-scroll { padding-bottom: 120px; }
+}
+
+@media (max-width: 1080px) {
+  body.drawer-open .chat-launch,
+  body.drawer-open .chat-panel {
+    display: none;
+  }
+}
