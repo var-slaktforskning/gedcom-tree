@@ -220,6 +220,7 @@
     showAiNew: true,
     showExternalLeads: true,
     showMinorEvents: false,
+    showContextEvents: false,
     selectedId: null,
     drawerTab: 'story',
     tlFilter: 'stories',
@@ -2549,37 +2550,41 @@
     }
 
     else if (state.drawerTab === 'events') {
-      const journey = buildPersonJourney(p, state.showMinorEvents);
+      const journey = buildPersonJourney(p, state.showMinorEvents, state.showContextEvents);
       let html = '';
-      if (journey.mappedCount > 0 || journey.minorCount > 0) {
+      if (journey.mappedCount > 0 || journey.minorCount > 0 || journey.contextCount > 0) {
         const infoTxt = journey.mappedCount > 0
           ? `${journey.mappedCount} av ${journey.steps.length} visade händelser har kartposition (${journey.pins.length} ${journey.pins.length === 1 ? 'plats' : 'platser'}).`
           : `${journey.steps.length} visade händelser.`;
         const minorBtn = journey.minorCount > 0
           ? `<button type="button" class="minor-toggle${state.showMinorEvents ? ' active' : ''}" id="ev-toggle-minor" title="Växla visning av husförhör, mantalslängder, mönsterrullor och mindre detaljnotiser">${state.showMinorEvents ? `✓ Husförhör &amp; detaljer (${journey.minorCount})` : `📜 Husförhör &amp; detaljer (+${journey.minorCount})`}</button>`
           : '';
+        const contextBtn = journey.contextCount > 0
+          ? `<button type="button" class="minor-toggle context-toggle${state.showContextEvents ? ' active' : ''}" id="ev-toggle-context" title="Växla visning av förbands- och kontexthändelser (sannolika utifrån historiska källor, ej direkt individbelagda)">${state.showContextEvents ? `✓ Förband &amp; kontext (${journey.contextCount})` : `🧭 Förband &amp; kontext (+${journey.contextCount})`}</button>`
+          : '';
         const mapBtn = journey.mappedCount > 0
           ? `<button type="button" class="btn-sm primary" id="ev-open-map">🗺 Visa livsresa</button>`
           : '';
         html += `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
           <div style="font-size:12px;color:var(--ink-soft);flex:1 1 180px;">${infoTxt}</div>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${minorBtn}${mapBtn}</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${minorBtn}${contextBtn}${mapBtn}</div>
         </div>`;
       }
       if (journey.steps.length) {
         html += journey.steps.map(st => {
           const yr = svDate(st.date) || (st.kind === 'RESI' ? 'Hemort' : (st.kind === 'MARR' ? 'Vigsel' : '—'));
           const desc = [st.plac, st.detail].filter(Boolean).join(' · ');
-          const mCls = (st.coord ? ' mappable' : '') + (st.minor ? ' minor' : '');
+          const mCls = (st.coord ? ' mappable' : '') + (st.minor ? ' minor' : '') + (st.context ? ' context' : '');
           const pinTag = st.stepNo ? `<span class="event-pin-tag">📍 #${st.stepNo}</span>` : '';
           const minorTag = st.minor ? `<span class="minor-badge">${st.kind === 'CENS' ? 'Husförhör / arkiv' : 'Detalj'}</span>` : '';
+          const contextTag = st.context ? `<span class="context-badge">Förband / sannolikt</span>` : '';
           const srcHtml = (st.sources && st.sources.length)
             ? `<div class="event-sources">${st.sources.map(s => `<div class="event-src-item">📚 ${esc(s)}</div>`).join('')}</div>`
             : '';
           return `<div class="event-row${mCls}"${st.stepNo ? ` data-step="${st.stepNo}" title="Klicka för att visa stopp #${st.stepNo} på kartan"` : ''}>
             <div class="event-yr">${esc(yr)}</div>
             <div style="min-width:0;flex:1;">
-              <div style="font-weight:600">${esc(st.label)}${minorTag}${pinTag}</div>
+              <div style="font-weight:600">${esc(st.label)}${minorTag}${contextTag}${pinTag}</div>
               ${desc ? `<div style="font-size:12.5px;color:var(--ink-soft)">${esc(desc)}</div>` : ''}
               ${srcHtml}
             </div>
@@ -2598,6 +2603,8 @@
       if (evMapBtn) evMapBtn.addEventListener('click', () => openPersonJourney(p.id));
       const evMinBtn = document.getElementById('ev-toggle-minor');
       if (evMinBtn) evMinBtn.addEventListener('click', () => toggleMinorEvents());
+      const evCtxBtn = document.getElementById('ev-toggle-context');
+      if (evCtxBtn) evCtxBtn.addEventListener('click', () => toggleContextEvents());
       body.querySelectorAll('.event-sources').forEach(el => el.addEventListener('click', e => e.stopPropagation()));
       body.querySelectorAll('.event-row.mappable').forEach(row => row.addEventListener('click', () => {
         openPersonJourney(p.id, Number(row.dataset.step));
@@ -2884,14 +2891,29 @@
     if (state.view === 'timeline') renderTimeline();
   }
 
+  function toggleContextEvents() {
+    state.showContextEvents = !state.showContextEvents;
+    state.selectedJourneyStep = null;
+    if (state.selectedId) renderDrawerTab();
+    if (state.view === 'places') renderPlaces();
+    if (state.view === 'timeline') renderTimeline();
+  }
+
   // VIEW 2: TIMELINE
   function renderTimeline() {
     const items = [];
+    const hasAnyContext = Object.values(indis).some(p => isVisible(p) && (p.events || []).some(ev => ev.context));
     const tlMinBtn = document.getElementById('tl-minor-toggle');
     if (tlMinBtn) {
       tlMinBtn.style.display = state.tlFilter === 'events' ? '' : 'none';
       tlMinBtn.classList.toggle('active', state.showMinorEvents);
       tlMinBtn.textContent = state.showMinorEvents ? '✓ Husförhör & detaljer visas' : '📜 Visa husförhör & detaljer';
+    }
+    const tlCtxBtn = document.getElementById('tl-context-toggle');
+    if (tlCtxBtn) {
+      tlCtxBtn.style.display = (state.tlFilter === 'events' && hasAnyContext) ? '' : 'none';
+      tlCtxBtn.classList.toggle('active', state.showContextEvents);
+      tlCtxBtn.textContent = state.showContextEvents ? '✓ Förband & kontext visas' : '🧭 Visa förband & kontext';
     }
     if (state.tlFilter === 'stories') {
       for (const p of Object.values(indis)) {
@@ -2912,10 +2934,11 @@
         for (const ev of (p.events || [])) {
           if (skipKinds.has(ev.kind)) continue;
           if (ev.minor && !state.showMinorEvents) continue;
+          if (ev.context && !state.showContextEvents) continue;
           const yrM = String(ev.date || '').match(/\b(1[5-9]\d{2}|20\d{2})\b/);
           if (!yrM) continue;
           const year = Number(yrM[1]);
-          const prefix = ev.minor ? (ev.kind === 'CENS' ? '📜 ' : '· ') : '';
+          const prefix = ev.context ? '🧭 ' : (ev.minor ? (ev.kind === 'CENS' ? '📜 ' : '· ') : '');
           items.push({
             year,
             title: `${prefix}${ev.label} — ${p.name}`,
@@ -2964,6 +2987,8 @@
   }));
   const tlMinToggleEl = document.getElementById('tl-minor-toggle');
   if (tlMinToggleEl) tlMinToggleEl.addEventListener('click', () => toggleMinorEvents());
+  const tlCtxToggleEl = document.getElementById('tl-context-toggle');
+  if (tlCtxToggleEl) tlCtxToggleEl.addEventListener('click', () => toggleContextEvents());
 
   // VIEW 3: PLACES MAP (Southern Sweden)
   const PARISHES = (TREE_DATA.mapParishes || []).map(p => ({
@@ -3003,7 +3028,7 @@
       if (!isVisible(p)) continue;
       const rawSet = new Set();
       [p.birtPlac, p.deatPlac, p.resi].forEach(v => { if (v) rawSet.add(v); });
-      (p.events || []).forEach(ev => { if (ev.plac && (state.showMinorEvents || !ev.minor)) rawSet.add(ev.plac); });
+      (p.events || []).forEach(ev => { if (ev.plac && (state.showMinorEvents || !ev.minor) && (state.showContextEvents || !ev.context)) rawSet.add(ev.plac); });
       const combined = Array.from(rawSet).join(' | ');
       if (/usa|wisconsin|wiseconsin|minnesota|minnessota|illinois|connecticut|connection|amerika/i.test(combined) || (p.notes || []).some(n => /utvandrade till usa/i.test(n))) {
         usaList.push(p);
@@ -3225,11 +3250,12 @@
     return `${nums[0]}…${nums[nums.length - 1]}`;
   }
 
-  function buildPersonJourney(p, includeMinor = state.showMinorEvents) {
-    if (!p) return { steps: [], pins: [], routePts: [], mappedCount: 0, minorCount: 0 };
+  function buildPersonJourney(p, includeMinor = state.showMinorEvents, includeContext = state.showContextEvents) {
+    if (!p) return { steps: [], pins: [], routePts: [], mappedCount: 0, minorCount: 0, contextCount: 0 };
     const allEvents = (p.events && p.events.length) ? p.events : [];
     const minorCount = allEvents.filter(ev => ev.minor).length;
-    const rawEvents = includeMinor ? allEvents : allEvents.filter(ev => !ev.minor);
+    const contextCount = allEvents.filter(ev => ev.context).length;
+    const rawEvents = allEvents.filter(ev => (!ev.minor || includeMinor) && (!ev.context || includeContext));
     const steps = [];
     let stepCounter = 0;
 
@@ -3273,7 +3299,9 @@
       }
     });
 
-    return { steps, pins, routePts, mappedCount: stepCounter, minorCount };
+    pins.forEach(pin => { pin.contextOnly = pin.steps.every(s => s.context); });
+
+    return { steps, pins, routePts, mappedCount: stepCounter, minorCount, contextCount };
   }
 
   function populateJourneySelector() {
@@ -3450,14 +3478,15 @@
           const isAct = state.selectedJourneyStep && nums.includes(state.selectedJourneyStep);
           const icon = L.divIcon({
             className: 'osm-pin-wrap',
-            html: `<div class="journey-pin${isAct ? ' active' : ''}">${esc(lbl)}</div>`,
+            html: `<div class="journey-pin${pin.contextOnly ? ' context-pin' : ''}${isAct ? ' active' : ''}">${esc(lbl)}</div>`,
             iconSize: [Math.max(26, lbl.length * 8 + 14), 26],
             iconAnchor: [Math.max(13, (lbl.length * 8 + 14) / 2), 13]
           });
           const mk = L.marker([pin.lat, pin.lng], { icon, zIndexOffset: isAct ? 800 : (300 + pin.id) });
           const popupRows = pin.steps.map(s => {
             const dStr = svDate(s.date) || (s.kind === 'RESI' ? 'Hemort' : 'Odaterad');
-            return `<div style="margin-bottom:5px;"><strong>#${s.stepNo} · ${esc(dStr)}</strong><br>${esc(s.label)}${s.plac ? `<br><span style="color:#666;font-size:11.5px;">${esc(s.plac)}</span>` : ''}</div>`;
+            const ctxNote = s.context ? ' <em style="color:#B86B1F;font-size:11px;">(Förband / sannolikt)</em>' : '';
+            return `<div style="margin-bottom:5px;"><strong>#${s.stepNo} · ${esc(dStr)}</strong>${ctxNote}<br>${esc(s.label)}${s.plac ? `<br><span style="color:#666;font-size:11.5px;">${esc(s.plac)}</span>` : ''}</div>`;
           }).join('');
           const precNote = pin.precision === 'socken' ? '<div style="font-size:10.5px;color:#777;margin-top:4px;border-top:1px solid #eee;padding-top:3px;">Markör vid sockencentrum</div>' : '';
           mk.bindPopup(`<div style="min-width:190px;max-width:260px;font-family:var(--sans);font-size:12.5px;line-height:1.4;">${popupRows}${precNote}</div>`);
@@ -3505,7 +3534,7 @@
           const [x, y] = proj(pin.lat, pin.lng);
           const lbl = formatStepRange(pin.steps.map(s => s.stepNo));
           const g = el('g', { class: 'map-pin active' });
-          g.appendChild(el('circle', { cx: x, cy: y, r: 10, fill: '#1F6E50', stroke: '#FAF8F4', 'stroke-width': 1.8 }));
+          g.appendChild(el('circle', { cx: x, cy: y, r: 10, fill: pin.contextOnly ? '#B86B1F' : '#1F6E50', stroke: '#FAF8F4', 'stroke-width': 1.8, ...(pin.contextOnly ? { 'stroke-dasharray': '3 2' } : {}) }));
           g.appendChild(el('text', { x, y: y + 3.5, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#FFF' }, lbl));
           g.appendChild(el('title', {}, `#${lbl}: ${pin.matchedName}`));
           mapSvg.appendChild(g);
@@ -3514,11 +3543,15 @@
 
       // Render chronological life-journey sidebar
       const jMinorBtn = journey.minorCount > 0
-        ? `<div style="margin-bottom:10px;"><button type="button" id="journey-toggle-minor" class="minor-toggle${state.showMinorEvents ? ' active' : ''}" title="Växla visning av husförhör, mantalslängder, mönsterrullor och detaljnotiser">${state.showMinorEvents ? `✓ Visar även husförhör &amp; detaljer (${journey.minorCount})` : `📜 Visa även husförhör &amp; detaljer (+${journey.minorCount})`}</button></div>`
+        ? `<button type="button" id="journey-toggle-minor" class="minor-toggle${state.showMinorEvents ? ' active' : ''}" title="Växla visning av husförhör, mantalslängder, mönsterrullor och detaljnotiser">${state.showMinorEvents ? `✓ Husförhör &amp; detaljer (${journey.minorCount})` : `📜 Husförhör &amp; detaljer (+${journey.minorCount})`}</button>`
         : '';
+      const jCtxBtn = journey.contextCount > 0
+        ? `<button type="button" id="journey-toggle-context" class="minor-toggle context-toggle${state.showContextEvents ? ' active' : ''}" title="Växla visning av förbands- och kontexthändelser (sannolika utifrån historiska källor, ej direkt individbelagda)">${state.showContextEvents ? `✓ Förband &amp; kontext (${journey.contextCount})` : `🧭 Förband &amp; kontext (+${journey.contextCount})`}</button>`
+        : '';
+      const jToggles = (jMinorBtn || jCtxBtn) ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${jMinorBtn}${jCtxBtn}</div>` : '';
       let sHtml = `<div class="section-hdr">Kronologisk livstidslinje</div>
         <h3 style="font-family:var(--serif);margin:0 0 4px;font-size:19px;">${esc(p.name)}</h3>
-        <div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">${esc(lifespan(p) || 'Levnadsår okända')} · ${journey.mappedCount} kartlagda stopp${journey.steps.length > journey.mappedCount ? ` · ${journey.steps.length - journey.mappedCount} utan kartplats` : ''}</div>${jMinorBtn}`;
+        <div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">${esc(lifespan(p) || 'Levnadsår okända')} · ${journey.mappedCount} kartlagda stopp${journey.steps.length > journey.mappedCount ? ` · ${journey.steps.length - journey.mappedCount} utan kartplats` : ''}</div>${jToggles}`;
 
       if (!journey.steps.length) {
         sHtml += `<div style="font-size:13px;color:var(--ink-muted);">Inga strukturerade livshändelser registrerade ännu.</div>`;
@@ -3526,14 +3559,15 @@
         sHtml += journey.steps.map(st => {
           const dStr = svDate(st.date) || (st.kind === 'RESI' ? 'Hemort (odaterad)' : 'Odaterad');
           const isAct = state.selectedJourneyStep && st.stepNo === state.selectedJourneyStep;
-          const cls = (st.coord ? (isAct ? ' active' : '') : ' unmapped') + (st.minor ? ' minor' : '');
+          const cls = (st.coord ? (isAct ? ' active' : '') : ' unmapped') + (st.minor ? ' minor' : '') + (st.context ? ' context' : '');
           const precHint = st.coord && st.coord.precision === 'socken' ? ' · sockencentrum' : (!st.coord ? ' · saknar plats på kartan' : '');
           const minorTag = st.minor ? `<span class="minor-badge">${st.kind === 'CENS' ? 'Husförhör / arkiv' : 'Detalj'}</span>` : '';
+          const contextTag = st.context ? `<span class="context-badge">Förband / sannolikt</span>` : '';
           return `<div class="journey-step${cls}"${st.stepNo ? ` data-step="${st.stepNo}"` : ''}>
             <span class="journey-num${st.stepNo ? '' : ' none'}">${st.stepNo ? st.stepNo : '·'}</span>
             <div class="journey-step-body">
               <div class="journey-step-date">${esc(dStr)}${esc(precHint)}</div>
-              <div class="journey-step-title">${esc(st.label)}${minorTag}</div>
+              <div class="journey-step-title">${esc(st.label)}${minorTag}${contextTag}</div>
               ${st.plac ? `<div class="journey-step-plac">${esc(st.plac)}</div>` : ''}
               ${st.detail ? `<div class="journey-step-note">${esc(st.detail)}</div>` : ''}
             </div>
@@ -3543,6 +3577,8 @@
       panel.innerHTML = sHtml;
       const jMinBtnEl = document.getElementById('journey-toggle-minor');
       if (jMinBtnEl) jMinBtnEl.addEventListener('click', () => toggleMinorEvents());
+      const jCtxBtnEl = document.getElementById('journey-toggle-context');
+      if (jCtxBtnEl) jCtxBtnEl.addEventListener('click', () => toggleContextEvents());
       panel.querySelectorAll('.journey-step[data-step]').forEach(card => card.addEventListener('click', () => {
         const sNo = Number(card.dataset.step);
         state.selectedJourneyStep = sNo;

@@ -663,7 +663,7 @@ function buildTreeData(parsed, config) {
       const occus = rec.children.filter(c => c.tag === 'OCCU').map(joinText).filter(Boolean);
       const occu = occus.join('; ');
 
-      const resis = rec.children.filter(c => c.tag === 'RESI').map(n => childVal(n, 'PLAC') || joinText(n)).filter(Boolean);
+      const resis = rec.children.filter(c => c.tag === 'RESI' && childVal(c, '_LEVEL').toLowerCase() !== 'context').map(n => childVal(n, 'PLAC') || joinText(n)).filter(Boolean);
       const resi = resis.join('; ');
 
       // Structured chronological life events (BIRT, CHR, CONF, EDUC, OCCU, RESI, EMIG, IMMI, WILL, PROB, RETI, EVEN, CENS, DEAT, BURI; MARR/ENGA/MARB/DIV added in post-pass)
@@ -672,7 +672,7 @@ function buildTreeData(parsed, config) {
       const media = [];
       const seenMedia = new Set();
       let evSeq = 0;
-      const pushEv = (kind, label, date, plac, detail, stage, minor = false, srcNode = null) => {
+      const pushEv = (kind, label, date, plac, detail, stage, minor = false, srcNode = null, context = false) => {
         if (!date && !plac && !detail) return;
         const sk = dateSortKey(date);
         const evCites = srcNode ? parseSourCitations(srcNode, id, true) : [];
@@ -687,6 +687,7 @@ function buildTreeData(parsed, config) {
           ...(plac ? { plac } : {}),
           ...(detail ? { detail } : {}),
           ...(minor ? { minor: true } : {}),
+          ...(context ? { context: true } : {}),
           ...(evCites.length ? { sources: evCites } : {}),
           _sk: sk,
           _st: stage,
@@ -703,7 +704,7 @@ function buildTreeData(parsed, config) {
         const ev = joinText(edn);
         const enote = childVal(edn, 'NOTE');
         const elvl = childVal(edn, '_LEVEL').toLowerCase();
-        pushEv('EDUC', ev || 'Utbildning', childVal(edn, 'DATE'), childVal(edn, 'PLAC'), enote, 30, elvl === 'detail' || elvl === 'minor', edn);
+        pushEv('EDUC', ev || 'Utbildning', childVal(edn, 'DATE'), childVal(edn, 'PLAC'), enote, 30, elvl === 'detail' || elvl === 'minor', edn, elvl === 'context');
       }
       for (const on of rec.children.filter(c => c.tag === 'OCCU')) {
         const od = childVal(on, 'DATE');
@@ -711,7 +712,7 @@ function buildTreeData(parsed, config) {
         const ov = joinText(on);
         const onote = childVal(on, 'NOTE');
         const olvl = childVal(on, '_LEVEL').toLowerCase();
-        if (od || op) pushEv('OCCU', 'Yrke', od, op, [ov, onote].filter(Boolean).join(' · '), 40, olvl === 'detail' || olvl === 'minor', on);
+        if (od || op) pushEv('OCCU', 'Yrke', od, op, [ov, onote].filter(Boolean).join(' · '), 40, olvl === 'detail' || olvl === 'minor', on, olvl === 'context');
       }
       for (const rn of rec.children.filter(c => c.tag === 'RESI')) {
         const rd = childVal(rn, 'DATE');
@@ -721,7 +722,7 @@ function buildTreeData(parsed, config) {
         const rlvl = childVal(rn, '_LEVEL').toLowerCase();
         const plac = rp || rv;
         const det = [rp && rv && rv !== rp ? rv : '', rnote].filter(Boolean).join(' · ');
-        pushEv('RESI', rd ? 'Bostad' : 'Hemort', rd, plac, det, 50, rlvl === 'detail' || rlvl === 'minor', rn);
+        pushEv('RESI', rd ? 'Bostad' : 'Hemort', rd, plac, det, 50, rlvl === 'detail' || rlvl === 'minor', rn, rlvl === 'context');
       }
       for (const en of rec.children.filter(c => c.tag === 'EMIG')) {
         pushEv('EMIG', 'Utvandring', childVal(en, 'DATE'), childVal(en, 'PLAC'), childVal(en, 'NOTE'), 65, false, en);
@@ -751,7 +752,7 @@ function buildTreeData(parsed, config) {
         const evLvl = childVal(evn, '_LEVEL').toLowerCase();
         const typeLabel = evType === 'Move' ? 'Flytt' : (evType || 'Händelse');
         const label = evVal || typeLabel;
-        pushEv('EVEN', label, evDate, evPlac, evNote, 45, evLvl === 'detail' || evLvl === 'minor', evn);
+        pushEv('EVEN', label, evDate, evPlac, evNote, 45, evLvl === 'detail' || evLvl === 'minor', evn, evLvl === 'context');
       }
       for (const csn of rec.children.filter(c => c.tag === 'CENS')) {
         const csVal = joinText(csn);
@@ -836,6 +837,7 @@ function buildTreeData(parsed, config) {
             plac: childVal(fn, 'PLAC'),
             note: childVal(fn, 'NOTE'),
             minor: fLvl === 'detail' || fLvl === 'minor',
+            context: fLvl === 'context',
             sources: parseSourCitations(fn, id, true)
           });
         }
@@ -870,6 +872,7 @@ function buildTreeData(parsed, config) {
           ...(fe.plac ? { plac: fe.plac } : {}),
           ...(fe.note ? { detail: fe.note } : {}),
           ...(fe.minor ? { minor: true } : {}),
+          ...(fe.context ? { context: true } : {}),
           ...(fe.sources && fe.sources.length ? { sources: fe.sources } : {}),
           _sk: dateSortKey(fe.date),
           _st: st,

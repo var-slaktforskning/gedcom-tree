@@ -561,6 +561,57 @@ try {
     );
   });
 
+  test('_LEVEL context sätter context:true (ej minor) och exkluderar RESI från p.resi', () => {
+    const root = fs.mkdtempSync(path.join(tmpDir, 'ctx-root-'));
+    fs.mkdirSync(path.join(root, 'gedcom'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'web'), { recursive: true });
+    const srcWeb = path.join(__dirname, '..', 'web');
+    for (const f of ['index.html', 'app.js', 'styles.css']) {
+      fs.copyFileSync(path.join(srcWeb, f), path.join(root, 'web', f));
+    }
+    fs.writeFileSync(path.join(root, 'slakt.config.json'), JSON.stringify({
+      schemaVersion: 1,
+      title: 'Testträd',
+      defaultHomeId: '@I1@',
+      roots: [{ id: '@I1@', displayName: 'Test Person' }],
+    }), 'utf8');
+    fs.writeFileSync(path.join(root, 'gedcom', 'Slakttrad_sammanfogat.ged'), [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Test /Soldat/',
+      '1 BIRT',
+      '2 DATE 1780',
+      '2 PLAC Hemby, Testlän, Sverige',
+      '1 RESI',
+      '2 DATE FROM 1800 TO 1810',
+      '2 PLAC Soldattorpet, Testlän, Sverige',
+      '1 RESI',
+      '2 DATE 1809',
+      '2 PLAC Fältläger, Grannlän, Sverige',
+      '2 _LEVEL context',
+      '1 EVEN Regementets marsch',
+      '2 TYPE Förbandskontext',
+      '2 _LEVEL context',
+      '2 DATE 17 MAR 1809',
+      '2 PLAC Kustort, Österut, Land',
+      '2 NOTE Sannolikt med förbandet enligt regementshistorik.',
+      '0 TRLR',
+    ].join('\r\n') + '\r\n', 'utf8');
+    const r = spawnSync(process.execPath, [SYNC_SCRIPT, `--root=${root}`], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `Förväntade exit 0, fick ${r.status}\nstderr: ${r.stderr}`);
+    const built = JSON.parse(fs.readFileSync(path.join(root, 'data', 'tree-data.json'), 'utf8'));
+    const p = built.indis['@I1@'];
+    assert.equal(p.resi, 'Soldattorpet, Testlän, Sverige');
+    const ctxEv = p.events.find(e => e.label === 'Regementets marsch');
+    assert.ok(ctxEv, 'Förbandshändelsen ska finnas i events');
+    assert.equal(ctxEv.context, true);
+    assert.equal(ctxEv.minor, undefined);
+    const ctxResi = p.events.find(e => e.kind === 'RESI' && e.plac.includes('Fältläger'));
+    assert.ok(ctxResi, 'Kontext-RESI ska finnas i events');
+    assert.equal(ctxResi.context, true);
+    assert.equal(ctxResi.minor, undefined);
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
