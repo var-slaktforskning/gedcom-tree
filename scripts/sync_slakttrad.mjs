@@ -47,6 +47,8 @@ const bilderDirArg = process.argv.find(a => a.startsWith('--bilder-dir='));
 const customBilderDir = bilderDirArg ? path.resolve(bilderDirArg.slice('--bilder-dir='.length)) : null;
 const auditOutArg = process.argv.find(a => a.startsWith('--audit-out='));
 const auditOutPath = auditOutArg ? path.resolve(auditOutArg.slice('--audit-out='.length)) : null;
+const todoArg = process.argv.find(a => a.startsWith('--todo='));
+const customTodoPath = todoArg ? path.resolve(todoArg.slice('--todo='.length)) : null;
 const runLintInFixture = process.argv.includes('--lint') || Boolean(auditOutPath);
 const kallorWarnArg = process.argv.find(a => a.startsWith('--kallor-warn-mb='));
 const customKallorWarnMB = kallorWarnArg ? Number(kallorWarnArg.slice('--kallor-warn-mb='.length)) : undefined;
@@ -1124,6 +1126,99 @@ function buildTreeData(parsed, config) {
   };
 }
 
+function cleanInlineMarkdown(text) {
+  return String(text || '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseNextStepsFromTodo(todoPath, indis, errors, warnings) {
+  if (!todoPath || !fs.existsSync(todoPath)) {
+    return { foundSection: false, items: [] };
+  }
+  const raw = fs.readFileSync(todoPath, 'utf8').replace(/^\ufeff/, '');
+  const lines = raw.split(/\r?\n/);
+  let inSection = false;
+  let foundSection = false;
+  const openLines = [];
+
+  for (const line of lines) {
+    if (!inSection) {
+      if (/^##\s+(?:Topp\s*\d+\s*[–—-]\s*)?Nästa steg\b/i.test(line)) {
+        inSection = true;
+        foundSection = true;
+      }
+      continue;
+    }
+    if (/^##\s+/.test(line) || /^---\s*$/.test(line)) break;
+    const m = line.match(/^\s*-\s+\[\s\]\s+(.+)$/);
+    if (m) openLines.push(m[1].trim());
+  }
+
+  if (!foundSection) return { foundSection: false, items: [] };
+
+  const items = [];
+  for (const rawItem of openLines) {
+    const personIds = [];
+    for (const pm of rawItem.matchAll(/@I\d+@/g)) {
+      const pid = pm[0];
+      if (!personIds.includes(pid)) personIds.push(pid);
+    }
+    for (const pid of personIds) {
+      if (!indis[pid]) {
+        errors.push(`TODO.md ("Nästa steg"): ogiltigt person-ID ${pid} saknas i GEDCOM.`);
+      }
+    }
+
+    let title = '';
+    let detail = '';
+    const boldColon = rawItem.match(/^\*\*(.+?)\*\*\s*:?\s*(.*)$/);
+    if (boldColon) {
+      title = boldColon[1].replace(/:+\s*$/, '').trim();
+      detail = boldColon[2].replace(/^[–—-]\s*/, '').trim();
+    } else {
+      const sep = rawItem.match(/^(.+?):\s+(.+)$/);
+      if (sep) {
+        title = sep[1].trim();
+        detail = sep[2].trim();
+      } else {
+        title = rawItem.trim();
+      }
+    }
+
+    // Strip ID tokens and empty parentheses from the human-readable title, keep detail clean.
+    title = cleanInlineMarkdown(title)
+      .replace(/@I\d+@/g, '')
+      .replace(/\(\s*[,;/&\s]*\)/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([,.:;!?])/g, '$1')
+      .trim();
+    detail = cleanInlineMarkdown(detail)
+      .replace(/,\s*föräldrar\s+@I\d+@(?:\s*[/,&]\s*@I\d+@)*/gi, '')
+      .replace(/\(\s*(?:föräldrar\s+)?@I\d+@(?:\s*[/,&]\s*@I\d+@)*\s*\)/gi, '')
+      .replace(/@I\d+@(?:\s*[/,&]\s*@I\d+@)*/g, '')
+      .replace(/\(\s*[,;/&\s]*\)/g, '')
+      .replace(/,\s*\)/g, ')')
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([,.:;!?])/g, '$1')
+      .trim();
+
+    items.push({ title, detail, personIds });
+  }
+
+  if (openLines.length !== 5) {
+    warnings.push(
+      `TODO.md ("Nästa steg") har ${openLines.length} öppna punkt(er) (rekommenderat: 5). Uppdatera listan i TODO.md.`
+    );
+  }
+
+  return { foundSection: true, items: items.slice(0, 5) };
+}
+
 function validateRepoHygiene(stats, config) {
   const errors = [];
   const readmePath = path.join(REPO_ROOT, 'README.md');
@@ -1375,9 +1470,23 @@ function main() {
     `asymSpouse=${stats.asymSpouse} asymChild=${stats.asymChild}`
   );
 
-  // Fixture-läge (--check --gedcom=<fil>): validera enbart GEDCOM (+ ev. --config=) utan repohygien eller HTML-skrivning
+  const todoErrors = [];
+  const todoWarnings = [];
+  const activeTodoPath = customTodoPath || (customGedcomPath ? null : path.join(DATA_ROOT, 'TODO.md'));
+  const nextStepsRes = parseNextStepsFromTodo(activeTodoPath, treeData.indis, todoErrors, todoWarnings);
+  treeData.nextSteps = nextStepsRes.items;
+  if (todoWarnings.length > 0) {
+    for (const tw of todoWarnings) {
+      console.warn(`VARNING: ${tw}`);
+      if (process.env.GITHUB_ACTIONS === 'true') {
+        console.log(`::warning file=TODO.md,title=Nästa steg (Topp 5)::${tw}`);
+      }
+    }
+  }
+
+  // Fixture-läge (--check --gedcom=<fil>): validera enbart GEDCOM (+ ev. --config=/--todo=) utan repohygien eller HTML-skrivning
   if (customGedcomPath) {
-    if (configErrors.length > 0 || parsed.errors.length > 0) {
+    if (configErrors.length > 0 || parsed.errors.length > 0 || todoErrors.length > 0) {
       if (configErrors.length > 0) {
         console.error('\nFEL I KONFIGURATION:');
         for (const err of configErrors) console.error('  - ' + err);
@@ -1385,6 +1494,10 @@ function main() {
       if (parsed.errors.length > 0) {
         console.error('\nFEL I GEDCOM:');
         for (const err of parsed.errors) console.error('  - ' + err);
+      }
+      if (todoErrors.length > 0) {
+        console.error('\nFEL I TODO.md:');
+        for (const err of todoErrors) console.error('  - ' + err);
       }
       process.exit(1);
     }
@@ -1396,7 +1509,7 @@ function main() {
         console.warn('VARNING: GEDCOM-lintern/auditen avbröts:', e.message);
       }
     }
-    console.log('GEDCOM fixture OK (--check --gedcom).');
+    console.log(`GEDCOM fixture OK (--check --gedcom)${nextStepsRes.foundSection ? ` [nextSteps=${treeData.nextSteps.length}]` : ''}.`);
     return;
   }
 
@@ -1423,7 +1536,7 @@ function main() {
   }
 
   const hygieneErrors = validateRepoHygiene(stats, config);
-  if (configErrors.length > 0 || parsed.errors.length > 0 || hygieneErrors.length > 0 || photoSizeFailed) {
+  if (configErrors.length > 0 || parsed.errors.length > 0 || todoErrors.length > 0 || hygieneErrors.length > 0 || photoSizeFailed) {
     if (configErrors.length > 0) {
       console.error('\nFEL I KONFIGURATION:');
       for (const err of configErrors) console.error('  - ' + err);
@@ -1431,6 +1544,10 @@ function main() {
     if (parsed.errors.length > 0) {
       console.error('\nFEL I GEDCOM:');
       for (const err of parsed.errors) console.error('  - ' + err);
+    }
+    if (todoErrors.length > 0) {
+      console.error('\nFEL I TODO.md:');
+      for (const err of todoErrors) console.error('  - ' + err);
     }
     if (hygieneErrors.length > 0) {
       console.error('\nFEL I REPOHYGIEN / DOKUMENTATION (AGENTS.md):');

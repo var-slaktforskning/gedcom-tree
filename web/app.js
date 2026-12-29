@@ -490,31 +490,106 @@
       }).join('')}</div>`;
   }
 
-  function updateLegend() {
-    const leg = document.getElementById('branch-legend');
-    if (state.view !== 'tree') { leg.style.display = 'none'; return; }
-    leg.style.display = '';
-    const r = indis[state.rootId];
-    const p1 = getParents(state.rootId);
-    const ff = p1.f ? getParents(p1.f).f : null;
-    const fm = p1.f ? getParents(p1.f).m : null;
-    const mf = p1.m ? getParents(p1.m).f : null;
-    const mm = p1.m ? getParents(p1.m).m : null;
-    const qp = isDark() ? QUAD_PALETTES_DARK : QUAD_PALETTES;
-    const activeRoot = (meta.roots || []).find(rt => rt.id === state.rootId);
-    const bl = (activeRoot && Array.isArray(activeRoot.branchLabels)) ? activeRoot.branchLabels : null;
-    const labels = [
-      { col: qp[0][0], txt: (bl && bl[0]) ? bl[0] : (ff && indis[ff] ? `Farfar: ${indis[ff].name}` : 'Farfars linje') },
-      { col: qp[1][0], txt: (bl && bl[1]) ? bl[1] : (fm && indis[fm] ? `Farmor: ${indis[fm].name}` : 'Farmors linje') },
-      { col: qp[2][0], txt: (bl && bl[2]) ? bl[2] : (mf && indis[mf] ? `Morfar: ${indis[mf].name}` : 'Morfars linje') },
-      { col: qp[3][0], txt: (bl && bl[3]) ? bl[3] : (mm && indis[mm] ? `Mormor: ${indis[mm].name}` : 'Mormors linje') },
-      ...(state.showAiNew && state.highlightAiNew ? [{ col: '#1F6E50', txt: '✦ Ny forskning (AI / Riksarkivet)' }] : []),
-      ...(state.showExternalLeads ? [{ col: '#C87420', txt: '? Overifierad ledtråd (annan forskare)' }] : []),
-      ...[...state.highlightTags].map(t => ({ col: isDark() ? tagMeta(t).colDk : tagMeta(t).col, txt: `${tagMeta(t).icon} ${t}` })),
-      ...(state.highlightMedia ? [{ col: '#6E3B9A', txt: '▣ Har sparad källbild' }] : [])
-    ];
-    leg.innerHTML = labels.map(l => `<div class="legend-item"><span class="legend-dot" style="background:${l.col}"></span><span>${esc(l.txt)}</span></div>`).join('');
+  const nextSteps = Array.isArray(TREE_DATA.nextSteps) ? TREE_DATA.nextSteps : [];
+  const nextStepsToggle = document.getElementById('next-steps-toggle');
+  const nextStepsPanel = document.getElementById('next-steps-panel');
+  const nextStepsCount = document.getElementById('next-steps-count');
+  const NEXT_STEPS_KEY = 'slakttrad_next_steps_open';
+
+  function getSavedNextStepsOpen() {
+    try {
+      const v = localStorage.getItem(NEXT_STEPS_KEY);
+      if (v === '1') return true;
+      if (v === '0') return false;
+    } catch {}
+    return null;
   }
+  function saveNextStepsOpen(open) {
+    try { localStorage.setItem(NEXT_STEPS_KEY, open ? '1' : '0'); } catch {}
+  }
+
+  let nextStepsOpen = window.innerWidth > 1080
+    ? (getSavedNextStepsOpen() !== null ? getSavedNextStepsOpen() : true)
+    : false;
+
+  function renderNextSteps() {
+    if (!nextStepsPanel || !nextStepsToggle) return;
+    if (!nextSteps.length) {
+      nextStepsToggle.style.display = 'none';
+      nextStepsPanel.style.display = 'none';
+      return;
+    }
+    if (nextStepsCount) nextStepsCount.textContent = String(nextSteps.length);
+    const itemsHtml = nextSteps.map((it, idx) => {
+      const validIds = (it.personIds || []).filter(pid => indis[pid]);
+      const clickable = validIds.length > 0;
+      const chips = validIds.map(pid =>
+        `<button type="button" class="ns-person-chip" data-pid="${esc(pid)}">${esc(indis[pid].name)} →</button>`
+      ).join('');
+      return `<li class="ns-item${clickable ? ' clickable' : ''}"${clickable ? ` data-pid="${esc(validIds[0])}"` : ''}>
+        <span class="ns-num">${idx + 1}</span>
+        <div class="ns-body">
+          <div class="ns-item-title">${esc(it.title || '')}</div>
+          ${it.detail ? `<div class="ns-item-detail">${esc(it.detail)}</div>` : ''}
+          ${chips ? `<div class="ns-people">${chips}</div>` : ''}
+        </div>
+      </li>`;
+    }).join('');
+    nextStepsPanel.innerHTML = `<div class="ns-head"><span class="ns-title">Topp ${nextSteps.length} · Nästa steg</span><span class="ns-sub">från TODO.md</span></div><ol class="ns-list">${itemsHtml}</ol>`;
+    nextStepsPanel.querySelectorAll('.ns-person-chip').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const pid = btn.dataset.pid;
+        if (!pid) return;
+        if (window.innerWidth <= 1080) {
+          nextStepsOpen = false;
+          syncNextStepsVisibility();
+        }
+        openPerson(pid);
+      });
+    });
+    nextStepsPanel.querySelectorAll('.ns-item.clickable').forEach(li => {
+      li.addEventListener('click', () => {
+        const pid = li.dataset.pid;
+        if (!pid) return;
+        if (window.innerWidth <= 1080) {
+          nextStepsOpen = false;
+          syncNextStepsVisibility();
+        }
+        openPerson(pid);
+      });
+    });
+  }
+
+  function syncNextStepsVisibility() {
+    if (!nextStepsToggle || !nextStepsPanel) return;
+    const show = state.view === 'tree' && nextSteps.length > 0;
+    nextStepsToggle.style.display = show ? 'inline-flex' : 'none';
+    nextStepsToggle.setAttribute('aria-expanded', String(show && nextStepsOpen));
+    nextStepsPanel.style.display = (show && nextStepsOpen) ? 'block' : 'none';
+  }
+
+  if (nextStepsToggle) {
+    nextStepsToggle.addEventListener('click', e => {
+      e.stopPropagation();
+      nextStepsOpen = !nextStepsOpen;
+      if (window.innerWidth > 1080) saveNextStepsOpen(nextStepsOpen);
+      syncNextStepsVisibility();
+    });
+  }
+  document.addEventListener('click', e => {
+    if (!nextStepsOpen || window.innerWidth > 1080) return;
+    if (nextStepsPanel && !nextStepsPanel.contains(e.target) && nextStepsToggle && !nextStepsToggle.contains(e.target)) {
+      nextStepsOpen = false;
+      syncNextStepsVisibility();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && nextStepsOpen && window.innerWidth <= 1080) {
+      nextStepsOpen = false;
+      syncNextStepsVisibility();
+    }
+  });
 
   // Render Radial Fan Chart
   const svg = document.getElementById('tree-canvas');
@@ -562,7 +637,7 @@
   function renderTree(autoFit) {
     vp.innerHTML = '';
     refreshGenOptions();
-    updateLegend();
+    syncNextStepsVisibility();
     const { nodes } = buildAncestors(state.rootId, state.maxGen);
     if (state.layout === 'fan') renderFan(nodes);
     else renderPedigree(nodes);
@@ -2192,9 +2267,10 @@
         if (!other || other.id === p.id || !other.assos) return;
         other.assos.forEach(a => {
           if (a && a.id === p.id) {
-            const revRole = /fadder/i.test(a.rela || '')
+            const relaClean = (a.rela || '').trim();
+            const revRole = /^(?:fadder|dopfadder|gudfar|gudmor)$/i.test(relaClean)
               ? 'Fadderbarn'
-              : `${p.name} är ${(a.rela || 'kopplad').toLowerCase()} åt ${other.name}`;
+              : `${p.name} är ${relaClean || 'kopplad'} åt ${other.name}`;
             if (!fanLinks.some(x => x.pid === other.id && x.role === revRole)) {
               fanLinks.push({ pid: other.id, role: revRole });
             }
@@ -3882,7 +3958,7 @@
     document.querySelectorAll('.view-layer').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
     document.querySelectorAll('#mode-bar .pill-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
     document.getElementById('tree-controls').style.display = v === 'tree' ? 'flex' : 'none';
-    updateLegend();
+    syncNextStepsVisibility();
     if (v === 'timeline') renderTimeline();
     if (v === 'places') renderPlaces();
     if (v === 'gallery') renderGallery();
@@ -3957,15 +4033,6 @@
   document.getElementById('cnt-media').textContent = mediaPersonCount;
   document.getElementById('cnt-report').textContent = reportPersonCount;
 
-  function updateStatChip() {
-    const visibleCount = Object.values(indis).filter(isVisible).length;
-    const parts = [];
-    if (state.showAiNew && aiNewCount) parts.push(`${aiNewCount} ✦ nya`);
-    if (state.showExternalLeads && extLeadCount) parts.push(`${extLeadCount} ? ledtrådar`);
-    const extra = parts.length ? ` <span class="stat-chip-detail">(${parts.join(' · ')})</span>` : ' <span class="stat-chip-detail">(enbart original)</span>';
-    document.getElementById('stat-chip').innerHTML = `${visibleCount} personer${extra} · ${Object.keys(fams).length} familjer`;
-  }
-
   const filterTrigger = document.getElementById('filter-trigger');
   const filterMenu = document.getElementById('filter-menu');
   const filterCountBadge = document.getElementById('filter-count');
@@ -3988,7 +4055,6 @@
       + (state.highlightAiNew ? 1 : 0) + state.highlightTags.size + (state.highlightCandidates ? 1 : 0) + (state.highlightMedia ? 1 : 0) + (state.highlightReports ? 1 : 0);
     filterCountBadge.style.display = activeChanges > 0 ? 'inline-flex' : 'none';
     filterCountBadge.textContent = activeChanges > 0 ? String(activeChanges) : '';
-    updateStatChip();
   }
   function applyFilters() {
     syncFilterUI();
@@ -4076,6 +4142,8 @@
     updatedStampEl.textContent = `Senast uppdaterad ${TREE_DATA.meta.updatedAt}`;
     updatedStampEl.title = `Trädet synkades ${TREE_DATA.meta.updatedAt} (svensk tid) från gedcom/Slakttrad_sammanfogat.ged`;
   }
+  renderNextSteps();
+  syncNextStepsVisibility();
   syncFilterUI();
   window.addEventListener('hashchange', () => applyUrlHash(false));
   window.addEventListener('popstate', () => applyUrlHash(false));
