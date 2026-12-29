@@ -203,6 +203,10 @@ try {
       "1 NAME Kal /Fel3/",
       "1 BIRT",
       "2 DATE @#DJULIAN@ 15 MAY 1755",
+      "0 @I5@ INDI",
+      "1 NAME Kal /JulianOK/",
+      "1 BIRT",
+      "2 DATE @#DJULIAN@ 20 FEB 1753",
       "0 TRLR",
     ]);
     const r = runSyncLint(f);
@@ -211,6 +215,27 @@ try {
     assert.match(r.stderr, /\[W-JULIAN-CAL\] @I2@/);
     assert.match(r.stderr, /\[W-JULIAN-CAL\] @I3@/);
     assert.match(r.stderr, /\[W-JULIAN-CAL\] @I4@/);
+    assert.doesNotMatch(r.stderr, /\[W-JULIAN-CAL\] @I5@/);
+  });
+
+  test("W-DUP-CANDIDATE matchar även förnamn + patronymikon utan soldatnamn/efternamn", () => {
+    const f = writeGed("dup_patronymic.ged", [
+      ...HEAD,
+      "0 @I1@ INDI",
+      "1 NAME Jonas /Nilsson Skog/",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE 1773",
+      "0 @I2@ INDI",
+      "1 NAME Jonas /Nilsson/",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE 1774",
+      "0 TRLR",
+    ]);
+    const r = runSyncLint(f);
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /\[W-DUP-CANDIDATE\] @I1@\/@I2@/);
   });
 
   test("W-DUP-CANDIDATE och W-AI-NO-SOUR samt lintIgnore och --audit-out", () => {

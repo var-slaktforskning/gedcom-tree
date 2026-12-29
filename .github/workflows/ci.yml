@@ -27,3 +27,6 @@ jobs:
 
       - name: GEDCOM linter and audit unit tests
         run: node scripts/test_lint_gedcom.mjs
+
+      - name: Clean GEDCOM exporter unit tests
+        run: node scripts/test_export_clean_gedcom.mjs
