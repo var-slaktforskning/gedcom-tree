@@ -161,6 +161,12 @@
     min-height: 46px;
     font-size: 16px;
   }
+  body[data-view="places"] .chat-launch {
+    top: 118px;
+    bottom: auto;
+    left: 10px;
+    right: auto;
+  }
   .chat-panel {
     left: 8px;
     right: 8px;
