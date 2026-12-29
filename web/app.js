@@ -477,6 +477,13 @@
     };
   }
   /* RESIDENCE_SUMMARY_END */
+  /* ARCHIVE_NOTE_FMT_START */
+  function formatArchiveNoteText(nt) {
+    const trimmed = String(nt || '').trim();
+    const stripped = trimmed.replace(/^\[(NY FORSKNING|AI-KOMPLETTERING|AI-RÄTTELSE|AI-VERIFIERING)[^\]]*\]\s*/i, '');
+    return stripped || trimmed;
+  }
+  /* ARCHIVE_NOTE_FMT_END */
   function shortName(p, maxLen) {
     if (!p) return '';
     if (p.nick) {
@@ -2332,7 +2339,7 @@
             }
             return `<a href="${m}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">${m} ↗</a>`;
           });
-        const isArchiveNote = nt => /^\[(NY FORSKNING|AI-KOMPLETTERING|AI-RÄTTELSE|OVERIFIERAD LEDTRÅD|BORTKOPPLAD|EJ VERIFIERAD)/i.test(nt.trim());
+        const isArchiveNote = nt => /^\[(NY FORSKNING|AI-KOMPLETTERING|AI-RÄTTELSE|AI-VERIFIERING|OVERIFIERAD LEDTRÅD|BORTKOPPLAD|EJ VERIFIERAD|SOLDATAKT LEVERERAD)/i.test(nt.trim());
         const storyNotes = [];
         const archiveNotes = [];
         p.notes.forEach(nt => {
@@ -2358,7 +2365,7 @@
           const openAttr = storyNotes.length === 0 ? ' open' : '';
           html += `<details class="archive-notes-box"${openAttr}><summary>📋 Arkivnoteringar &amp; källforskning (${archiveNotes.length})</summary><div class="archive-notes-inner">`;
           archiveNotes.forEach(nt => {
-            html += `<div class="story-block"><div class="story-prose">${linkify(nt)}</div></div>`;
+            html += `<div class="story-block"><div class="story-prose">${linkify(formatArchiveNoteText(nt))}</div></div>`;
           });
           html += `</div></details>`;
         }

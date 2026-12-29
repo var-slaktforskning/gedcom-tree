@@ -534,6 +534,33 @@ try {
     assert.equal(compactPlace('Main St, Milwaukee, Wisconsin, USA'), 'Main St, Milwaukee, Wisconsin, USA');
   });
 
+  const archFmtMatch = appJsSrc.match(/\/\* ARCHIVE_NOTE_FMT_START \*\/([\s\S]*?)\/\* ARCHIVE_NOTE_FMT_END \*\//);
+  assert.ok(archFmtMatch, 'Hittade ARCHIVE_NOTE_FMT-markörerna i web/app.js');
+  const { formatArchiveNoteText } = new Function(`${archFmtMatch[1]}; return { formatArchiveNoteText };`)();
+
+  test('formatArchiveNoteText tar bort överflödiga AI-prefix men behåller varningsetiketter', () => {
+    assert.equal(
+      formatArchiveNoteText('[NY FORSKNING / AI – Riksarkivet 2026-12-29] Verifierad i dopbok.'),
+      'Verifierad i dopbok.'
+    );
+    assert.equal(
+      formatArchiveNoteText('[AI-KOMPLETTERING – Riksarkivet 2026-12-25] Kompletterad text.'),
+      'Kompletterad text.'
+    );
+    assert.equal(
+      formatArchiveNoteText('[AI-VERIFIERING / PROOF ARGUMENT – Riksarkivet 2026-12-29] Bevis.'),
+      'Bevis.'
+    );
+    assert.equal(
+      formatArchiveNoteText('[OVERIFIERAD LEDTRÅD – annan forskare] Behålls.'),
+      '[OVERIFIERAD LEDTRÅD – annan forskare] Behålls.'
+    );
+    assert.equal(
+      formatArchiveNoteText('[NY FORSKNING / AI]'),
+      '[NY FORSKNING / AI]'
+    );
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
