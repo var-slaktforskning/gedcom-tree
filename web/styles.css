@@ -932,7 +932,7 @@
   .osm-pin:hover { transform: scale(1.12); background: var(--accent); }
   .osm-pin.active { background: #1F6E50; transform: scale(1.16); box-shadow: 0 4px 14px rgba(31,110,80,0.42); }
   .places-overlay {
-    position: absolute; top: 118px; left: 16px; bottom: 74px;
+    position: absolute; top: 118px; left: 16px; bottom: 132px;
     width: 440px; max-width: calc(100vw - 32px); z-index: 25;
     display: flex; flex-direction: column;
     background: var(--bg-elev); backdrop-filter: blur(14px);
@@ -1011,12 +1011,18 @@
   }
   @media (max-width: 960px) {
     .places-overlay {
-      top: auto; left: 10px; right: 10px; bottom: calc(64px + env(safe-area-inset-bottom));
-      width: auto; max-width: none; max-height: 44dvh;
+      top: auto; left: 10px; right: 10px; bottom: calc(136px + env(safe-area-inset-bottom));
+      width: auto; max-width: none; max-height: 40dvh;
     }
     .places-overlay.collapsed { max-height: 48px; }
     .leaflet-bottom.leaflet-right {
       top: 118px; bottom: auto; right: 10px; margin: 0;
+    }
+  }
+  @media (max-width: 760px) {
+    .places-overlay {
+      bottom: calc(64px + env(safe-area-inset-bottom));
+      max-height: 40dvh;
     }
   }
 
