@@ -627,7 +627,7 @@ function buildTreeData(parsed, config) {
       const reports = [];
       for (const rn of rec.children.filter(c => c.tag === '_REPORT')) {
         const file = rn.val.trim();
-        const title = childVal(rn, 'TITL') || path.basename(file);
+        let title = childVal(rn, 'TITL');
         if (!file) {
           errors.push(`${id} har _REPORT utan filväg (rad ${rn.lineNo}).`);
           continue;
@@ -639,8 +639,12 @@ function buildTreeData(parsed, config) {
           } else if (/\.md$/i.test(file) && !reportTexts[file]) {
             reportTexts[file] = fs.readFileSync(absPath, 'utf8');
           }
+          if (!title && /\.md$/i.test(file) && reportTexts[file]) {
+            const h1Match = reportTexts[file].match(/^#\s+(.+)$/m);
+            if (h1Match) title = h1Match[1].trim();
+          }
         }
-        reports.push({ file, title });
+        reports.push({ file, title: title || path.basename(file) });
       }
 
       const birtNode = rec.children.find(c => c.tag === 'BIRT');

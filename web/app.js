@@ -2327,7 +2327,7 @@
         html += `<div style="font-size:12px;color:var(--ink-soft);margin-bottom:8px;">Tilltalsnamn: <strong>${esc(p.nick)}</strong></div>`;
       }
       if (p.alt && p.alt.length) {
-        html += `<div style="font-size:12px;color:var(--ink-soft);margin-bottom:12px;">Alternativa namn i Holger: <strong>${esc(p.alt.join(', '))}</strong></div>`;
+        html += `<div style="font-size:12px;color:var(--ink-soft);margin-bottom:12px;">Alternativa namn: <strong>${esc(p.alt.join(', '))}</strong></div>`;
       }
       html += renderHistoricalStrip(p);
       if (p.notes && p.notes.length) {
@@ -2371,7 +2371,7 @@
           html += `</div></details>`;
         }
       } else {
-        html += `<div style="color:var(--ink-muted);font-style:italic;padding:12px 0;">Inga längre anteckningar sparade i Holger för denna person.</div>`;
+        html += `<div style="color:var(--ink-muted);font-style:italic;padding:12px 0;">Inga längre anteckningar sparade för denna person.</div>`;
       }
       const docMedia = (p.media || []).filter(m => !isPhotoMedia(m));
       if (docMedia.length) {
@@ -2536,7 +2536,7 @@
           html += `<div class="src-box">${linked}</div>`;
         });
       } else {
-        html += `<div style="color:var(--ink-muted);font-size:13px;margin-bottom:14px;">Ingen separat källpost registrerad i Holgers källfält (källor kan ibland finnas inne i berättelsetexten).</div>`;
+        html += `<div style="color:var(--ink-muted);font-size:13px;margin-bottom:14px;">Ingen separat källpost registrerad (källor kan ibland finnas inne i berättelsetexten).</div>`;
       }
       const parishHint = (p.birtPlac || p.deatPlac || '').split(',').pop().trim();
       const raUrl = parishHint
