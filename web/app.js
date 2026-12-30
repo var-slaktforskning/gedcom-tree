@@ -712,6 +712,15 @@
   }
   /* OCCUPATION_SUMMARY_END */
   /* ARCHIVE_NOTE_FMT_START */
+  function isHiddenProfileNote(nt) {
+    const s = String(nt || '').trim();
+    return /^\[(NEGATIV SÖKNING|AI-STÄDNING|LÖST\b|ERSATT\b)/i.test(s);
+  }
+  function isArchiveNote(nt) {
+    const s = String(nt || '').trim();
+    return /^\[(NY FORSKNING|AI-KOMPLETTERING|AI-RÄTTELSE|AI-VERIFIERING|AI-FORSKNING|OVERIFIERAD LEDTRÅD|LEDTRÅD|BORTKOPPLAD|EJ VERIFIERAD|SOLDATAKT LEVERERAD|SOLDATREGISTERSÖKNING|GMR-KONTROLL|KÄLLKONTROLL|KÄLLKRITIK|KÄLLKOMPLETTERING|UPPFÖLJNING|VERIFIERAD|HOLGER-KÄLLA)/i.test(s)
+      || /^Källurklipp(\s*&\s*tolkningstabell)?\s*:/i.test(s);
+  }
   function formatArchiveNoteText(nt) {
     const trimmed = String(nt || '').trim();
     const stripped = trimmed.replace(/^\[(NY FORSKNING|AI-KOMPLETTERING|AI-RÄTTELSE|AI-VERIFIERING)[^\]]*\]\s*/i, '');
@@ -2610,7 +2619,8 @@
         html += `<div style="font-size:0.75rem;color:var(--ink-soft);margin-bottom:12px;">Alternativa namn: <strong>${esc(p.alt.join(', '))}</strong></div>`;
       }
       html += renderHistoricalStrip(p);
-      if (p.notes && p.notes.length) {
+      const visibleNotes = (p.notes || []).filter(nt => !isHiddenProfileNote(nt));
+      if (visibleNotes.length) {
         const linkify = s => esc(s)
           .replace(/(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">$1 ↗</a>')
           .replace(/((?:kallor|rapporter)\/[A-Za-z0-9_.\-\/]+\.(?:md|pdf))/g, (m) => {
@@ -2620,10 +2630,9 @@
             }
             return `<a href="${m}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">${m} ↗</a>`;
           });
-        const isArchiveNote = nt => /^\[(NY FORSKNING|AI-KOMPLETTERING|AI-RÄTTELSE|AI-VERIFIERING|OVERIFIERAD LEDTRÅD|BORTKOPPLAD|EJ VERIFIERAD|SOLDATAKT LEVERERAD)/i.test(nt.trim());
         const storyNotes = [];
         const archiveNotes = [];
-        p.notes.forEach(nt => {
+        visibleNotes.forEach(nt => {
           if (isArchiveNote(nt)) archiveNotes.push(nt);
           else storyNotes.push(nt);
         });
