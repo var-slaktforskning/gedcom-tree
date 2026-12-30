@@ -3,6 +3,9 @@
 // Uses strictly fictional data (no real family names or records).
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { requireAccess } from "../worker/access.js";
 import { extractPersonIds, pickLinks, retrieveContext, tidyAnswer } from "../worker/chat.js";
 
@@ -393,5 +396,194 @@ assert.match(gpRes.context, /Nora Holm \[I1\]/, "Ska falla tillbaka på meta.def
 assert.match(gpRes.context, /Astrid Holm \[I4\].*Bagare/);
 assert.match(gpRes.context, /Bengt Ek \[I5\].*Urmakare/);
 assert.match(gpRes.context, /Clara Ek \[I6\].*Sömmerska/);
+
+// --- Safe Markdown parser & DOM renderer tests (web/chat.js) ---
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const chatJsSource = fs.readFileSync(path.join(__dirname, "..", "web", "chat.js"), "utf8");
+const mdMatch = chatJsSource.match(/\/\* CHAT_MARKDOWN_START \*\/([\s\S]*?)\/\* CHAT_MARKDOWN_END \*\//);
+assert.ok(mdMatch, "web/chat.js must contain CHAT_MARKDOWN_START/END markers");
+const { parseChatInline, parseChatMarkdown, renderChatMarkdown } = new Function(
+  `${mdMatch[1]}\nreturn { parseChatInline, parseChatMarkdown, renderChatMarkdown };`
+)();
+
+function makeMockDoc() {
+  function makeNode(tag) {
+    return {
+      tag,
+      attrs: {},
+      children: [],
+      textContent: "",
+      setAttribute(name, value) {
+        this.attrs[name] = String(value);
+      },
+      appendChild(child) {
+        this.children.push(child);
+        return child;
+      },
+    };
+  }
+  return {
+    createDocumentFragment() { return makeNode("#fragment"); },
+    createElement(tag) { return makeNode(tag); },
+    createTextNode(text) { return { tag: "#text", text }; },
+  };
+}
+
+function serializeMock(node) {
+  if (node.tag === "#text") return node.text;
+  if (node.tag === "#fragment") return node.children.map(serializeMock).join("");
+  if (node.tag === "br" || node.tag === "hr") return `<${node.tag}>`;
+  const attrStr = Object.entries(node.attrs || {})
+    .map(([k, v]) => ` ${k}="${v}"`)
+    .join("");
+  if (node.children.length === 0) return `<${node.tag}${attrStr}>${node.textContent}</${node.tag}>`;
+  return `<${node.tag}${attrStr}>${node.children.map(serializeMock).join("")}</${node.tag}>`;
+}
+
+function collectTags(node, out = []) {
+  if (node.tag && node.tag !== "#fragment" && node.tag !== "#text") out.push(node.tag);
+  for (const child of node.children || []) collectTags(child, out);
+  return out;
+}
+
+const renderMd = (src) => {
+  const frag = renderChatMarkdown(src, makeMockDoc());
+  return { html: serializeMock(frag), tags: collectTags(frag) };
+};
+
+// LLM-style soldier bullet list (fictional names only)
+const listSample = [
+  "Ja, här är en lista:",
+  "",
+  "* **Test Persson** (1700–1760), Soldat.",
+  "* **Anna Svensdotter** (1725–1790), *Lantbrukare*.",
+  "- **Per Karlsson** (`I146`), Ryttare.",
+].join("\n");
+const listOut = renderMd(listSample);
+assert.equal(
+  listOut.html,
+  "<p>Ja, här är en lista:</p><ul><li><strong>Test Persson</strong> (1700–1760), Soldat.</li><li><strong>Anna Svensdotter</strong> (1725–1790), <em>Lantbrukare</em>.</li><li><strong>Per Karlsson</strong> (<code>I146</code>), Ryttare.</li></ul>"
+);
+
+// Ordered list, headings, blockquote, hr, fenced code, single-newline <br>
+const richMd = [
+  "## Rubrik",
+  "#### Underrubrik",
+  "Rad ett",
+  "Rad två",
+  "",
+  "1. Första",
+  "2. Andra",
+  "",
+  "> Citat **viktigt**",
+  "",
+  "---",
+  "",
+  "```",
+  "I146 <raw>",
+  "```",
+].join("\n");
+const richOut = renderMd(richMd);
+assert.equal(
+  richOut.html,
+  "<h3>Rubrik</h3><h4>Underrubrik</h4><p>Rad ett<br>Rad två</p><ol><li>Första</li><li>Andra</li></ol><blockquote><p>Citat <strong>viktigt</strong></p></blockquote><hr><pre><code>I146 <raw></code></pre>"
+);
+
+// Inline variants: bold, italic, bold+italic, strike, nested, escaped
+assert.equal(
+  renderMd("**fet** __också__ *kursiv* _också_ ***både*** ~~struken~~").html,
+  "<p><strong>fet</strong> <strong>också</strong> <em>kursiv</em> <em>också</em> <strong><em>både</em></strong> <del>struken</del></p>"
+);
+assert.equal(
+  renderMd("**fet *och kursiv* fet**").html,
+  "<p><strong>fet <em>och kursiv</em> fet</strong></p>"
+);
+assert.equal(
+  renderMd("\\*inte kursiv\\* \\`inte kod\\`").html,
+  "<p>*inte kursiv* `inte kod`</p>"
+);
+
+// Edge cases: math asterisks, snake_case, unclosed delimiter
+assert.equal(renderMd("2 * 3 * 4").html, "<p>2 * 3 * 4</p>");
+assert.equal(renderMd("foo_bar_baz och I_123").html, "<p>foo_bar_baz och I_123</p>");
+assert.equal(renderMd("**oavslutad fetstil").html, "<p>**oavslutad fetstil</p>");
+assert.ok(Array.isArray(parseChatInline("vanlig text")));
+assert.ok(Array.isArray(parseChatMarkdown("vanlig text")));
+
+// XSS safety: raw HTML tags must become inert text nodes, never real elements
+const xssOut = renderMd('<script>alert(1)</script> <img src=x onerror=alert(1)> **ok**');
+assert.ok(!xssOut.tags.includes("script"), "script tag must never be created");
+assert.ok(!xssOut.tags.includes("img"), "img tag must never be created");
+assert.ok(xssOut.tags.includes("strong"), "markdown bold still renders safely");
+
+// PR #16 review items:
+// 1. Loose ordered and unordered lists (blank line between items) stay in one list
+assert.equal(
+  renderMd("1. **A**\n\n2. **B**\n\n3. C").html,
+  "<ol><li><strong>A</strong></li><li><strong>B</strong></li><li>C</li></ol>"
+);
+assert.equal(
+  renderMd("* A\n\n* B\n\n* C").html,
+  "<ul><li>A</li><li>B</li><li>C</li></ul>"
+);
+
+// 2. Non-1 ordered list preserves start attribute
+assert.equal(
+  renderMd("3. Tredje\n4. Fjärde").html,
+  '<ol start="3"><li>Tredje</li><li>Fjärde</li></ol>'
+);
+
+// 3. Trailing '#' attached to text is preserved; space-separated ATX closing hashes are stripped
+assert.equal(renderMd("## Språk C#").html, "<h3>Språk C#</h3>");
+assert.equal(renderMd("## Rubrik ##").html, "<h3>Rubrik</h3>");
+
+// 4. Indented continuation lines and nested sublists
+assert.equal(
+  renderMd("* rad ett\n  fortsättning").html,
+  "<ul><li>rad ett<br>fortsättning</li></ul>"
+);
+assert.equal(
+  renderMd("1. Topp\n   - under\n   - under två\n2. Nästa").html,
+  "<ol><li>Topp<ul><li>under</li><li>under två</li></ul></li><li>Nästa</li></ol>"
+);
+assert.equal(
+  renderMd("1. Topp\n   - under\n\n2. Nästa").html,
+  "<ol><li>Topp<ul><li>under</li></ul></li><li>Nästa</li></ol>"
+);
+
+// 5. CommonMark backslash escapes at line start and inline
+assert.equal(renderMd("\\# inte rubrik").html, "<p># inte rubrik</p>");
+assert.equal(renderMd("1\\. inte lista").html, "<p>1. inte lista</p>");
+assert.equal(renderMd("\\- inte punkt").html, "<p>- inte punkt</p>");
+assert.equal(renderMd("\\> inte citat").html, "<p>> inte citat</p>");
+assert.equal(renderMd("\\\\*kursiv*").html, "<p>\\<em>kursiv</em></p>");
+
+// PR #16 round 2 review items:
+// 1. Only ordered list starting at 1 may interrupt a paragraph (years at line start stay in paragraph)
+assert.equal(
+  renderMd("Han föddes i Testby och flyttade\n1850. Sedan gifte han sig").html,
+  "<p>Han föddes i Testby och flyttade<br>1850. Sedan gifte han sig</p>"
+);
+assert.equal(
+  renderMd("Text före lista\n1. Första punkten").html,
+  "<p>Text före lista</p><ol><li>Första punkten</li></ol>"
+);
+
+// 2. Indented continuation paragraph after blank line stays inside the list item
+assert.equal(
+  renderMd("- a\n\n  stycke i punkt\n- b").html,
+  "<ul><li>a<br>stycke i punkt</li><li>b</li></ul>"
+);
+
+// 3. Spaced horizontal rules
+assert.equal(renderMd("* * *").html, "<hr>");
+assert.equal(renderMd("- - -").html, "<hr>");
+assert.equal(renderMd("_ _ _").html, "<hr>");
+
+// PR #16 round 3 review item: indented heading & quote end the list and render as heading/blockquote
+assert.equal(renderMd("- a\n\n  ## rubrik").html, "<ul><li>a</li></ul><h3>rubrik</h3>");
+assert.equal(renderMd("- a\n\n  > citat").html, "<ul><li>a</li></ul><blockquote><p>citat</p></blockquote>");
+assert.equal(renderMd("- a\n  ## rubrik").html, "<ul><li>a</li></ul><h3>rubrik</h3>");
+assert.equal(renderMd("- a\n  > citat").html, "<ul><li>a</li></ul><blockquote><p>citat</p></blockquote>");
 
 console.log("Alla chatt- och Access-tester passerade.");
