@@ -410,8 +410,12 @@ function makeMockDoc() {
   function makeNode(tag) {
     return {
       tag,
+      attrs: {},
       children: [],
       textContent: "",
+      setAttribute(name, value) {
+        this.attrs[name] = String(value);
+      },
       appendChild(child) {
         this.children.push(child);
         return child;
@@ -429,8 +433,11 @@ function serializeMock(node) {
   if (node.tag === "#text") return node.text;
   if (node.tag === "#fragment") return node.children.map(serializeMock).join("");
   if (node.tag === "br" || node.tag === "hr") return `<${node.tag}>`;
-  if (node.children.length === 0) return `<${node.tag}>${node.textContent}</${node.tag}>`;
-  return `<${node.tag}>${node.children.map(serializeMock).join("")}</${node.tag}>`;
+  const attrStr = Object.entries(node.attrs || {})
+    .map(([k, v]) => ` ${k}="${v}"`)
+    .join("");
+  if (node.children.length === 0) return `<${node.tag}${attrStr}>${node.textContent}</${node.tag}>`;
+  return `<${node.tag}${attrStr}>${node.children.map(serializeMock).join("")}</${node.tag}>`;
 }
 
 function collectTags(node, out = []) {
@@ -508,5 +515,47 @@ const xssOut = renderMd('<script>alert(1)</script> <img src=x onerror=alert(1)> 
 assert.ok(!xssOut.tags.includes("script"), "script tag must never be created");
 assert.ok(!xssOut.tags.includes("img"), "img tag must never be created");
 assert.ok(xssOut.tags.includes("strong"), "markdown bold still renders safely");
+
+// PR #16 review items:
+// 1. Loose ordered and unordered lists (blank line between items) stay in one list
+assert.equal(
+  renderMd("1. **A**\n\n2. **B**\n\n3. C").html,
+  "<ol><li><strong>A</strong></li><li><strong>B</strong></li><li>C</li></ol>"
+);
+assert.equal(
+  renderMd("* A\n\n* B\n\n* C").html,
+  "<ul><li>A</li><li>B</li><li>C</li></ul>"
+);
+
+// 2. Non-1 ordered list preserves start attribute
+assert.equal(
+  renderMd("3. Tredje\n4. Fjärde").html,
+  '<ol start="3"><li>Tredje</li><li>Fjärde</li></ol>'
+);
+
+// 3. Trailing '#' attached to text is preserved; space-separated ATX closing hashes are stripped
+assert.equal(renderMd("## Språk C#").html, "<h3>Språk C#</h3>");
+assert.equal(renderMd("## Rubrik ##").html, "<h3>Rubrik</h3>");
+
+// 4. Indented continuation lines and nested sublists
+assert.equal(
+  renderMd("* rad ett\n  fortsättning").html,
+  "<ul><li>rad ett<br>fortsättning</li></ul>"
+);
+assert.equal(
+  renderMd("1. Topp\n   - under\n   - under två\n2. Nästa").html,
+  "<ol><li>Topp<ul><li>under</li><li>under två</li></ul></li><li>Nästa</li></ol>"
+);
+assert.equal(
+  renderMd("1. Topp\n   - under\n\n2. Nästa").html,
+  "<ol><li>Topp<ul><li>under</li></ul></li><li>Nästa</li></ol>"
+);
+
+// 5. CommonMark backslash escapes at line start and inline
+assert.equal(renderMd("\\# inte rubrik").html, "<p># inte rubrik</p>");
+assert.equal(renderMd("1\\. inte lista").html, "<p>1. inte lista</p>");
+assert.equal(renderMd("\\- inte punkt").html, "<p>- inte punkt</p>");
+assert.equal(renderMd("\\> inte citat").html, "<p>> inte citat</p>");
+assert.equal(renderMd("\\\\*kursiv*").html, "<p>\\<em>kursiv</em></p>");
 
 console.log("Alla chatt- och Access-tester passerade.");

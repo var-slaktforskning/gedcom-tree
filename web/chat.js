@@ -51,10 +51,12 @@
   const MD_WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
   const MD_HR_RE = /^(?:---+|\*\*\*+|___+)\s*$/;
   const MD_FENCE_RE = /^```/;
-  const MD_HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*$/;
-  const MD_UL_RE = /^\s*[-*•]\s+(.+)$/;
-  const MD_OL_RE = /^\s*\d+[.)]\s+(.+)$/;
+  const MD_HEADING_RE = /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/;
+  const MD_UL_RE = /^([ \t]*)[-*•]\s+(.+)$/;
+  const MD_OL_RE = /^([ \t]*)(\d+)[.)]\s+(.+)$/;
   const MD_QUOTE_RE = /^>\s?(.*)$/;
+  const MD_LEAD_WS_RE = /^[ \t]*/;
+  const MD_ESCAPE_CHARS = "\\*_`~#>-+.)[]!";
 
   function mdIsWordChar(ch) {
     return Boolean(ch) && MD_WORD_CHAR_RE.test(ch);
@@ -62,6 +64,25 @@
 
   function mdIsSpace(ch) {
     return !ch || /\s/.test(ch);
+  }
+
+  function mdIsEscaped(src, idx) {
+    let slashes = 0;
+    for (let j = idx - 1; j >= 0 && src[j] === "\\"; j -= 1) slashes += 1;
+    return slashes % 2 === 1;
+  }
+
+  function mdIndent(ws) {
+    return String(ws || "").replace(/\t/g, "  ").length;
+  }
+
+  function mdMatchListLine(line) {
+    if (MD_HR_RE.test(line.trim())) return null;
+    const ul = line.match(MD_UL_RE);
+    if (ul) return { type: "ul", indent: mdIndent(ul[1]), start: 1, text: ul[2] };
+    const ol = line.match(MD_OL_RE);
+    if (ol) return { type: "ol", indent: mdIndent(ol[1]), start: parseInt(ol[2], 10) || 1, text: ol[3] };
+    return null;
   }
 
   function mdPushText(tokens, text) {
@@ -78,7 +99,7 @@
       const after = src[idx + delim.length];
       const validInner = before && !mdIsSpace(before);
       const validBoundary = !requireWordBoundary || !mdIsWordChar(after);
-      if (validInner && validBoundary && before !== "\\") {
+      if (validInner && validBoundary && !mdIsEscaped(src, idx)) {
         // Avoid matching "**" inside "***" when looking for single "*"
         if (delim === "*" && (src[idx + 1] === "*" || before === "*")) {
           idx = src.indexOf(delim, idx + 1);
@@ -99,8 +120,8 @@
     while (i < src.length) {
       const ch = src[i];
 
-      // Backslash escapes for common markdown punctuation
-      if (ch === "\\" && i + 1 < src.length && "\\*_`~".includes(src[i + 1])) {
+      // Backslash escapes for CommonMark punctuation parsed here
+      if (ch === "\\" && i + 1 < src.length && MD_ESCAPE_CHARS.includes(src[i + 1])) {
         mdPushText(tokens, src[i + 1]);
         i += 2;
         continue;
@@ -174,6 +195,69 @@
     return tokens;
   }
 
+  function parseChatList(lines, startIdx, baseIndent, listType, depth) {
+    const items = [];
+    let i = startIdx;
+    let startNum = 1;
+
+    while (i < lines.length) {
+      const match = mdMatchListLine(lines[i]);
+      if (!match || match.type !== listType || match.indent !== baseIndent) break;
+      if (items.length === 0 && listType === "ol") startNum = match.start;
+
+      const item = { lines: [parseChatInline(match.text)], sublists: [] };
+      items.push(item);
+      i += 1;
+
+      while (i < lines.length) {
+        const cur = lines[i];
+
+        // Blank line lookahead: keep loose lists and nested sublists together
+        if (!cur.trim()) {
+          let k = i;
+          while (k < lines.length && !lines[k].trim()) k += 1;
+          if (k < lines.length) {
+            const nextList = mdMatchListLine(lines[k]);
+            if (nextList && nextList.indent > baseIndent && depth < 3) {
+              i = k;
+              continue;
+            }
+            if (nextList && nextList.type === listType && nextList.indent === baseIndent) {
+              i = k;
+              break;
+            }
+          }
+          return { block: { type: listType, start: startNum, items }, nextIdx: i };
+        }
+
+        const curIndent = mdIndent(cur.match(MD_LEAD_WS_RE)[0]);
+        if (curIndent > baseIndent) {
+          const sub = mdMatchListLine(cur);
+          if (sub && depth < 3) {
+            const nested = parseChatList(lines, i, sub.indent, sub.type, depth + 1);
+            item.sublists.push(nested.block);
+            i = nested.nextIdx;
+            continue;
+          }
+          if (
+            !MD_FENCE_RE.test(cur.trim()) &&
+            !MD_HEADING_RE.test(cur) &&
+            !MD_HR_RE.test(cur.trim()) &&
+            !MD_QUOTE_RE.test(cur)
+          ) {
+            item.lines.push(parseChatInline(cur.trim()));
+            i += 1;
+            continue;
+          }
+        }
+
+        break;
+      }
+    }
+
+    return { block: { type: listType, start: startNum, items }, nextIdx: i };
+  }
+
   function parseChatMarkdown(input) {
     const lines = String(input || "").replace(/\r\n?/g, "\n").split("\n");
     const blocks = [];
@@ -228,29 +312,12 @@
         continue;
       }
 
-      // Unordered list (*, -, •)
-      if (!MD_HR_RE.test(line.trim()) && MD_UL_RE.test(line)) {
-        const items = [];
-        while (i < lines.length && !MD_HR_RE.test(lines[i].trim())) {
-          const m = lines[i].match(MD_UL_RE);
-          if (!m) break;
-          items.push(parseChatInline(m[1]));
-          i += 1;
-        }
-        blocks.push({ type: "ul", items });
-        continue;
-      }
-
-      // Ordered list (1. / 1))
-      if (MD_OL_RE.test(line)) {
-        const items = [];
-        while (i < lines.length) {
-          const m = lines[i].match(MD_OL_RE);
-          if (!m) break;
-          items.push(parseChatInline(m[1]));
-          i += 1;
-        }
-        blocks.push({ type: "ol", items });
+      // Unordered or ordered list (supports loose lists, start number, continuations, nested sublists)
+      const listStart = mdMatchListLine(line);
+      if (listStart) {
+        const parsed = parseChatList(lines, i, listStart.indent, listStart.type, 0);
+        blocks.push(parsed.block);
+        i = parsed.nextIdx;
         continue;
       }
 
@@ -264,8 +331,7 @@
           MD_HEADING_RE.test(cur) ||
           MD_HR_RE.test(cur.trim()) ||
           MD_QUOTE_RE.test(cur) ||
-          MD_UL_RE.test(cur) ||
-          MD_OL_RE.test(cur)
+          mdMatchListLine(cur)
         ) {
           break;
         }
@@ -307,9 +373,18 @@
         parent.appendChild(p);
       } else if (block.type === "ul" || block.type === "ol") {
         const list = doc.createElement(block.type);
-        for (const itemTokens of block.items) {
+        if (block.type === "ol" && block.start && block.start !== 1) {
+          list.setAttribute("start", String(block.start));
+        }
+        for (const item of block.items) {
           const li = doc.createElement("li");
-          appendChatInline(li, itemTokens, doc);
+          item.lines.forEach((lineTokens, idx) => {
+            if (idx > 0) li.appendChild(doc.createElement("br"));
+            appendChatInline(li, lineTokens, doc);
+          });
+          if (item.sublists.length) {
+            appendChatBlocks(li, item.sublists, doc);
+          }
           list.appendChild(li);
         }
         parent.appendChild(list);
