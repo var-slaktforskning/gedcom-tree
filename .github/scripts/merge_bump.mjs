@@ -17,6 +17,10 @@ export function verifyConfigChange(beforeText, afterText, version, sha256) {
   // Reconstruct the only permitted textual change and compare byte for byte.
   const start = beforeText.search(/"engine"\s*:\s*\{/);
   if (start < 0) return false;
+  // The first closing brace ends the engine block only if engine is a flat object.
+  // Reject nested engine objects explicitly instead of truncating the block there.
+  if ([before.engine, after.engine].some((engine) =>
+      Object.values(engine).some((value) => value !== null && typeof value === "object"))) return false;
   const end = beforeText.indexOf("}", start);
   if (end < 0) return false;
   let block = beforeText.slice(start, end);
@@ -30,7 +34,7 @@ export function verifyConfigChange(beforeText, afterText, version, sha256) {
   return beforeText.slice(0, start) + block + beforeText.slice(end) === afterText;
 }
 
-function newer(a, b) {
+export function newer(a, b) {
   const parse = (x) => /^v(\d+)\.(\d+)\.(\d+)$/.exec(x || "");
   const pa = parse(a), pb = parse(b);
   if (!pa || !pb) return false;
