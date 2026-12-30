@@ -52,12 +52,14 @@ The Worker reads Cloudflare Access configuration from environment variables (nev
 
 ## Reusable Workflow
 
+The legacy floating `v1` tag is **frozen at v1.0.0**. Consumers should pin an exact version `vX.Y.Z` and verify its checksum via `engine.sha256` in `slakt.config.json`, as the data repository does. Update the exact version for both the reusable workflow and the data repository configuration when upgrading.
+
 In a private data repository, `.github/workflows/validate.yml` can call:
 
 ```yaml
 jobs:
   validate:
-    uses: var-slaktforskning/gedcom-tree/.github/workflows/validate-data.yml@v1
+    uses: var-slaktforskning/gedcom-tree/.github/workflows/validate-data.yml@v1.7.0
     with:
       sha256: false # set true if the data repo uses Git SHA-256
       run_build_publish: true
@@ -67,10 +69,10 @@ jobs:
 
 `.github/workflows/release.yml` runs when the `CI` workflow completes successfully for a push to `main` in this repository. It releases the commit that CI tested. A manual dispatch on `main` also works, but only if CI has succeeded for that commit. Pull request runs and runs from forks never create releases.
 
-1. **Skip rules:** no new release is created if the commit is already tagged with a `vX.Y.Z` release, or if only non-engine files changed since the latest release (`docs/`, `README*`, `LICENSE*`, `.gitignore`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/scripts/`). All other files count as engine changes, including the reusable `.github/workflows/validate-data.yml`. Re-running the workflow for the latest released commit does not create another release; it only completes any unfinished major-tag or data-repository steps.
+1. **Skip rules:** no new release is created if the commit is already tagged with a `vX.Y.Z` release, or if only non-engine files changed since the latest release (`docs/`, `README*`, `LICENSE*`, `.gitignore`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/scripts/`). All other files count as engine changes, including the reusable `.github/workflows/validate-data.yml`. Re-running the workflow for the latest released commit does not create another release; it only completes any unfinished data-repository steps.
 2. **Version:** the next version is computed from the latest `vX.Y.Z` release tag. The default is a **minor** bump (`v1.7.0` → `v1.8.0`). Label the pull request **`patch`** for a patch bump (`v1.7.1`) or **`major`** for a major bump (`v2.0.0`); `major` wins if both labels are present. Only the merged pull request whose merge commit is exactly the released commit is used. If there is none, the release is a minor bump titled `vX.Y.Z – <commit subject>`.
 3. **Release:** a lightweight tag and a GitHub release are created on the merged commit, titled `vX.Y.Z – <PR title>`, with the merged PR's description as release notes. Releases have no uploaded assets; consumers download GitHub's source tarball `archive/refs/tags/vX.Y.Z.tar.gz`.
-4. **Floating major tag:** minor and patch releases move the corresponding major tag (for example `v1`) to the new release commit. A major release creates a new major tag (for example `v2`) and leaves the previous major tag unchanged. Consumers using `validate-data.yml@v1` therefore follow the latest `v1` release; pin `vX.Y.Z` or a full commit SHA to stay on one version. If the major tag cannot be updated, the workflow still attempts the data repository bump and then fails.
+4. **Exact version tags:** the workflow creates only the exact `vX.Y.Z` tag for each release. It never creates or moves major tags (`v1`, `v2`, …), and the repository ruleset protecting all `v*` tags remains in place. The legacy `v1` tag stays frozen at v1.0.0.
 5. **Data repository bump:** the workflow computes the SHA-256 of that source tarball and, if the secret `SLAKT_BUMP_TOKEN` is configured, opens a pull request in the data repository that updates `engine.version` and `engine.sha256` in `slakt.config.json`. If a previous run pushed the bump branch but could not open the pull request, a re-run opens the missing pull request. The bump is skipped when an open pull request for that branch exists or the data repository already pins that version. If the secret is missing, this step is skipped with a notice and the release is still created.
 
 ### Required secret: `SLAKT_BUMP_TOKEN`

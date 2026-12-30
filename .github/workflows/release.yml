@@ -25,7 +25,7 @@ jobs:
       group: release
       cancel-in-progress: false
     permissions:
-      contents: write       # create releases and update release/major tags
+      contents: write       # create releases and exact version tags
       pull-requests: read   # read the merged PR's labels, title and body
       actions: read         # verify that CI succeeded for the commit
     env:

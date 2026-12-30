@@ -8,12 +8,11 @@
 # 2. Pick the next version from the latest vX.Y.Z release: minor by default,
 #    patch if the merged PR has the label "patch", major if it has "major".
 # 3. Create a lightweight tag and a GitHub release (same as earlier releases; no assets).
-#    Then move the floating major tag vMAJOR (e.g. v1) to the release commit for minor
-#    and patch releases, or create a new vMAJOR (e.g. v2) for a major release.
+#    Major tags such as v1 are never created or moved; all tags remain protected.
 # 4. Compute the SHA-256 of the GitHub source tarball archive/refs/tags/vX.Y.Z.tar.gz,
 #    which is what a data repository's engine loader verifies.
 # 5. If SLAKT_BUMP_TOKEN is set, open a version-bump PR in the data repository.
-#    Re-running on the latest released commit resumes steps 3 (major tag), 4 and 5.
+#    Re-running on the latest released commit resumes steps 4 and 5.
 #
 # Environment:
 #   GH_TOKEN           token for this repository (contents: write, pull-requests: read)
@@ -76,7 +75,7 @@ is_non_engine_path() {
   esac
 }
 
-# Latest release tag of the form vX.Y.Z (ignores the moving major tag "v1").
+# Latest release tag of the form vX.Y.Z (ignores the frozen legacy major tag "v1").
 latest_tag() {
   git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true
 }
@@ -152,7 +151,6 @@ if git rev-parse -q --verify "refs/tags/${NEXT}" >/dev/null; then
 fi
 
 fi
-NEXT_MAJOR="${NEXT%%.*}"
 
 log "Latest release: ${LATEST}; merged PR: ${PR_NUMBER:-none}; labels: ${LABELS:-none}; bump: ${BUMP}; next: ${NEXT}; resume: ${RESUME}"
 
@@ -171,7 +169,6 @@ NOTES_FILE="$(mktemp)"
 
 if [ "$DRY_RUN" = true ]; then
   notice "DRY_RUN: would create release ${TITLE} at ${HEAD_SHA:0:7}."
-  notice "DRY_RUN: would point major tag ${NEXT_MAJOR} at ${HEAD_SHA:0:7}."
   log "----- release notes -----"; cat "$NOTES_FILE"; log "-------------------------"
   exit 0
 fi
@@ -184,47 +181,6 @@ if [ "$RESUME" = false ]; then
 else
   gh release view "$NEXT" --repo "$RELEASE_REPO" --json tagName >/dev/null \
     || die "Tag ${NEXT} exists but its GitHub release could not be read."
-fi
-
-WORK=""
-MAJOR_TAG_FAILED=false
-finish() {
-  local rc=$?
-  if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
-  if [ "$rc" -eq 0 ] && [ "$MAJOR_TAG_FAILED" = true ]; then rc=1; fi
-  exit "$rc"
-}
-trap finish EXIT
-
-# ---------------------------------------------------------------- floating major tag
-# Minor and patch releases move vMAJOR to the new release commit; a major release
-# creates the next major tag. A failure is reported after the data bump is attempted.
-MAJOR_TAG_FAILED=false
-update_major_tag() {
-  local remote_tag current
-  remote_tag="$(git ls-remote --tags origin "refs/tags/${NEXT_MAJOR}")" || return 1
-  remote_tag="${remote_tag%%[[:space:]]*}"
-  if [ -z "$remote_tag" ]; then
-    gh api --method POST "repos/${RELEASE_REPO}/git/refs" \
-      -f ref="refs/tags/${NEXT_MAJOR}" -f sha="$HEAD_SHA" --silent || return 1
-  else
-    current="$(git rev-parse -q --verify "refs/tags/${NEXT_MAJOR}^{commit}" || true)"
-    if [ "$current" = "$HEAD_SHA" ]; then
-      log "Major tag ${NEXT_MAJOR} already points at ${HEAD_SHA:0:7}."
-      return 0
-    fi
-    if [ -n "$current" ] && ! git merge-base --is-ancestor "$current" "$HEAD_SHA"; then
-      log "Refusing to move major tag ${NEXT_MAJOR} to a non-descendant commit."
-      return 1
-    fi
-    gh api --method PATCH "repos/${RELEASE_REPO}/git/refs/tags/${NEXT_MAJOR}" \
-      -f sha="$HEAD_SHA" -F force=true --silent || return 1
-  fi
-  log "Major tag ${NEXT_MAJOR} now points at ${HEAD_SHA:0:7}."
-}
-if ! update_major_tag; then
-  MAJOR_TAG_FAILED=true
-  printf '::error::Could not update major tag %s (check the repository tag rules). Continuing with the data repository bump.\n' "$NEXT_MAJOR" >&2
 fi
 
 # ---------------------------------------------------------------- sha256
@@ -249,6 +205,7 @@ if [ -z "${SLAKT_BUMP_TOKEN:-}" ]; then
 fi
 
 WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
 BRANCH="engine/bump-${NEXT}"
 ASKPASS="${WORK}/askpass.sh"
 cat >"$ASKPASS" <<'EOF'
