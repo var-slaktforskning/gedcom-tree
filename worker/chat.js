@@ -73,14 +73,13 @@ const STOP = new Set([
 
 const FOLLOWUP_WORDS = new Set([
   "han", "hon", "hen", "hans", "hennes", "honom", "henne", "dem", "deras", "denne", "denna",
-  "dar", "da", "mer", "sen", "sedan", "varfor", "nar", "ocksa", "farfar", "farmor", "morfar",
-  "mormor", "foraldrar", "syskon", "barn", "partner", "make", "maka", "fru", "man",
+  "farfar", "farmor", "morfar", "mormor", "foraldrar", "syskon", "barn", "partner", "make", "maka", "fru",
 ]);
 
 const KINSHIP_WORDS = new Set([
   "far", "mor", "pappa", "mamma", "farfar", "farmor", "morfar", "mormor", "forfader",
   "anor", "ana", "slakt", "slaktskap", "slakting", "foraldrar", "syskon", "bror", "syster",
-  "barn", "son", "dotter", "partner", "gift", "vigsel", "make", "maka", "fru", "man",
+  "barn", "son", "dotter", "partner", "gift", "vigsel", "make", "maka", "fru",
 ]);
 
 const SELF_WORDS = new Set(["jag", "mig", "min", "mitt", "mina"]);
@@ -170,7 +169,7 @@ const CATEGORY_DEFS = [
   {
     tag: "Soldat",
     label: "Soldater",
-    triggers: ["soldat", "soldater", "soldaten", "soldaterna", "militar", "militarer", "regemente", "livgrenadjar", "livgrenadjarer", "batsman", "batsman", "grenadjar", "dragon", "ryttare", "indelt"],
+    triggers: ["soldat", "soldater", "soldaten", "soldaterna", "militar", "militarer", "regemente", "livgrenadjar", "livgrenadjarer", "batsman", "grenadjar", "dragon", "ryttare", "indelt"],
     matchPerson: (p) => (p.tags || []).includes("Soldat") || Boolean(p.milAkt),
   },
   {
@@ -240,6 +239,31 @@ function wordMatches(word, qToken) {
   const sw = stemSv(word);
   const sq = stemSv(qToken);
   return sw.length >= 5 && sw === sq;
+}
+
+function baseQueryTokens(query) {
+  const raw = wordsOf(query).filter((part) => part.length >= 3 && !STOP.has(part));
+  const out = [];
+  for (const part of raw) {
+    const base = part.endsWith("s") && part.length > 4 ? part.slice(0, -1) : part;
+    if (!out.includes(base)) out.push(base);
+  }
+  return out;
+}
+
+function compilePhraseRegex(phrase) {
+  const folded = fold(phrase).trim();
+  if (folded.length < 5) return null;
+  const escaped = folded.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i");
+}
+
+function containsPhrase(foldedText, phraseOrRegex) {
+  if (!foldedText || !phraseOrRegex) return false;
+  if (phraseOrRegex instanceof RegExp) return phraseOrRegex.test(foldedText);
+  const foldedPhrase = fold(phraseOrRegex).trim();
+  if (foldedPhrase.length < 5 || !foldedText.includes(foldedPhrase)) return false;
+  return compilePhraseRegex(foldedPhrase).test(foldedText);
 }
 
 function tokens(query) {
@@ -424,15 +448,12 @@ function personExcerpt(person, tree, queryTokens = [], opts = {}) {
   ].filter(Boolean).join(". ");
 }
 
-function scoreText(haystack, queryTokens, queryFold) {
+function scoreText(haystack, queryTokens, queryPhraseRe) {
   const text = fold(haystack);
   if (!text) return 0;
   const words = text.split(/[^a-z0-9]+/i).filter(Boolean);
   let score = 0;
-  if (queryFold && queryFold.length >= 5) {
-    const escaped = queryFold.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i").test(text)) score += 12;
-  }
+  if (queryPhraseRe && containsPhrase(text, queryPhraseRe)) score += 12;
   for (const token of queryTokens) {
     if (words.some((w) => wordMatches(w, token))) {
       score += token.length >= 6 ? 4 : 3;
@@ -448,16 +469,12 @@ export function extractPersonIds(text) {
   return ids;
 }
 
-function nameScore(person, queryTokens, queryFold, queryIds) {
+function nameScore(person, queryTokens, queryFold, queryPhraseRe, queryIds) {
   const names = [person.name, person.nick, person.givn, person.surn, ...(person.alt || [])]
     .filter(Boolean)
     .join(" ");
-  let score = scoreText(names, queryTokens, queryFold) * 3;
-  const foldedName = fold(person.name);
-  if (foldedName && foldedName.length >= 5) {
-    const escaped = foldedName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i").test(queryFold)) score += 18;
-  }
+  let score = scoreText(names, queryTokens, queryPhraseRe) * 3;
+  if (containsPhrase(queryFold, person.name)) score += 18;
   if (person.slug && queryIds.has(fold(person.slug))) score += 24;
   return score;
 }
@@ -489,9 +506,9 @@ function collectRelated(person, tree, into) {
   walk(person, 0);
 }
 
-function matchedNameTokens(person, queryTokens) {
+function matchedNameTokens(person, baseQTokens) {
   const nameWords = [...new Set(wordsOf([person.name, person.nick, person.givn, person.surn, ...(person.alt || [])].filter(Boolean).join(" ")))].filter((w) => w.length >= 3);
-  return nameWords.filter((nw) => queryTokens.some((qt) => wordMatches(nw, qt)));
+  return baseQTokens.filter((qt) => nameWords.some((nw) => wordMatches(nw, qt)));
 }
 
 function peopleWithName(tree, name) {
@@ -499,16 +516,12 @@ function peopleWithName(tree, name) {
   return Object.values(tree.indis).filter((person) => fold(person.name) === key);
 }
 
-function isStrongNameHit(person, queryTokens, queryFold, tree, queryIds) {
+function isStrongNameHit(person, baseQTokens, queryFold, tree, queryIds) {
   if (person.slug && queryIds.has(fold(person.slug))) return true;
-  const foldedName = fold(person.name);
-  if (foldedName.length >= 5) {
-    const escaped = foldedName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i").test(queryFold) && peopleWithName(tree, person.name).length === 1) {
-      return true;
-    }
+  if (containsPhrase(queryFold, person.name) && peopleWithName(tree, person.name).length === 1) {
+    return true;
   }
-  const matched = matchedNameTokens(person, queryTokens);
+  const matched = matchedNameTokens(person, baseQTokens);
   if (matched.length >= 2) {
     const same = Object.values(tree.indis).filter((other) => matchedNameTokens(other, matched).length >= 2);
     return same.length === 1;
@@ -522,10 +535,7 @@ function isStrongNameHit(person, queryTokens, queryFold, tree, queryIds) {
 }
 
 function isNameMention(person, queryFold) {
-  const foldedName = fold(person.name);
-  if (foldedName.length < 5) return false;
-  const escaped = foldedName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i").test(queryFold);
+  return containsPhrase(queryFold, person.name);
 }
 
 function reportTitle(file, text) {
@@ -537,13 +547,14 @@ function searchReports(tree, queryTokens, queryFold) {
   const reportTexts = tree.reportTexts || {};
   const entries = Object.entries(reportTexts);
   if (!entries.length || !queryTokens.length) return [];
+  const queryPhraseRe = compilePhraseRegex(queryFold);
 
   const scored = [];
   for (const [file, rawText] of entries) {
     if (typeof rawText !== "string" || !rawText.trim()) continue;
     const isMainReport = file.startsWith("rapporter/");
     const title = reportTitle(file, rawText);
-    const titleScore = scoreText(`${file.replace(/[/_.-]+/g, " ")} ${title}`, queryTokens, queryFold) * 4;
+    const titleScore = scoreText(`${file.replace(/[/_.-]+/g, " ")} ${title}`, queryTokens, queryPhraseRe) * 4;
     const bodyWords = wordsOf(rawText);
     const matchedTokens = queryTokens.filter((qt) => bodyWords.some((bw) => wordMatches(bw, qt)));
     const bodyScore = matchedTokens.reduce((sum, t) => sum + (t.length >= 6 ? 4 : 3), 0);
@@ -557,7 +568,7 @@ function searchReports(tree, queryTokens, queryFold) {
       .map((p) => p.replace(/\s+/g, " ").trim())
       .filter((p) => p && !p.startsWith("![") && !p.startsWith("|---"));
     const bestParas = paras
-      .map((p, idx) => ({ p, sc: scoreText(p, queryTokens, queryFold), idx }))
+      .map((p, idx) => ({ p, sc: scoreText(p, queryTokens, queryPhraseRe), idx }))
       .filter((x) => x.sc > 0)
       .sort((a, b) => b.sc - a.sc || a.idx - b.idx)
       .slice(0, 2)
@@ -584,6 +595,7 @@ function detectCategories(queryFold) {
 }
 
 function buildAggregateChunks(question, tree, queryFold, hasStrongPersonHit) {
+  if (hasStrongPersonHit) return { chunks: [], hasCategoryList: false };
   const chunks = [];
   const people = Object.values(tree.indis);
   const fams = Object.values(tree.fams);
@@ -637,7 +649,7 @@ function buildAggregateChunks(question, tree, queryFold, hasStrongPersonHit) {
     if (lived.length) chunks.push(`Längst livslängd: ${lived.join("; ")}.`);
   }
 
-  const wantsMostChildren = /(flest barn|barnrik|många barn|manga barn)/.test(queryFold);
+  const wantsMostChildren = /(flest barn|barnrik|manga barn)/.test(queryFold);
   if (wantsMostChildren) {
     const bigFams = fams
       .map((f) => ({ f, count: (f.chil || []).length }))
@@ -677,26 +689,28 @@ function isFollowUpQuestion(question) {
 function searchPeople(queryText, tree) {
   const queryFold = fold(queryText);
   const queryTokens = tokens(queryText);
+  const baseQTokens = baseQueryTokens(queryText);
+  const queryPhraseRe = compilePhraseRegex(queryFold);
   const queryIds = extractPersonIds(queryText);
   const people = Object.values(tree.indis);
 
   const hits = people
     .map((person) => {
-      const nScore = nameScore(person, queryTokens, queryFold, queryIds);
+      const nScore = nameScore(person, queryTokens, queryFold, queryPhraseRe, queryIds);
       const evText = (person.events || [])
         .map((e) => [e.label, e.date, e.plac, e.detail].filter(Boolean).join(" "))
         .join(" ");
       const other = scoreText(
         `${person.birtPlac || ""} ${person.deatPlac || ""} ${person.occu || ""} ${person.resi || ""} ${person.milAkt || ""} ${(person.notes || []).join(" ")} ${(person.tags || []).join(" ")} ${evText}`,
         queryTokens,
-        queryFold,
+        queryPhraseRe,
       );
       return { person, score: nScore + other, nameScore: nScore };
     })
-    .filter((hit) => isStrongNameHit(hit.person, queryTokens, queryFold, tree, queryIds) || isNameMention(hit.person, queryFold) || hit.score >= 4)
+    .filter((hit) => isStrongNameHit(hit.person, baseQTokens, queryFold, tree, queryIds) || isNameMention(hit.person, queryFold) || hit.score >= 4)
     .sort((a, b) => b.score - a.score || a.person.slug.localeCompare(b.person.slug));
 
-  const uniqueNameHits = hits.filter((hit) => isStrongNameHit(hit.person, queryTokens, queryFold, tree, queryIds)).slice(0, 3);
+  const uniqueNameHits = hits.filter((hit) => isStrongNameHit(hit.person, baseQTokens, queryFold, tree, queryIds)).slice(0, 3);
   const namedHits = uniqueNameHits.length
     ? uniqueNameHits
     : hits.filter((hit) => isNameMention(hit.person, queryFold)).slice(0, 3);

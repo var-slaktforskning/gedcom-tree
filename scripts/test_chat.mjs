@@ -231,6 +231,7 @@ const richTree = {
       urlHash: "#person-I12",
       name: "Oskar Fält",
       birtYear: 1785,
+      deatYear: 1850,
       birtPlac: "Åland",
       occu: "Soldat",
       famc: "",
@@ -326,5 +327,62 @@ assert.match(homeUnrelated.context, /Erik Lindberg/);
 const badHome = retrieveContext("Vad heter kungen av Mars?", tree, [], { homeId: "../../etc/passwd" });
 assert.equal(badHome.grounded, false);
 assert.doesNotMatch(badHome.context, /hem-person/i);
+
+// PR #14 review regression tests:
+// 1. Single query word "Anders" must NOT become a strong hit on "Anders Andersson"
+const dupAndersTree = {
+  schemaVersion: 1,
+  indis: {
+    "@I1@": { id: "@I1@", slug: "I1", urlHash: "#person-I1", name: "Anders Andersson", birtYear: 1810, famc: "", fams: [], notes: [], tags: [], events: [] },
+    "@I2@": { id: "@I2@", slug: "I2", urlHash: "#person-I2", name: "Anders Lind", birtYear: 1820, famc: "", fams: [], notes: [], tags: [], events: [] },
+  },
+  fams: {},
+};
+const andersHit = retrieveContext("Anders", dupAndersTree);
+assert.equal(andersHit.focus.length, 0, "Ett enda frågeord ska inte ge stark namnträff på Anders Andersson");
+
+// 2a. Real pronoun follow-up blends previous turn
+const followMaja = retrieveContext("Vad jobbade hon med?", richTree, [
+  { role: "user", content: "Berätta om Maja Mångsysslare" },
+]);
+assert.match(followMaja.context, /Maja Mångsysslare/);
+assert.match(followMaja.context, /Slutjobb hos Testbolaget/);
+
+// 2b. Unrelated question with "När" does NOT pull in Maja from previous turn
+const narSoldiers = retrieveContext("När levde soldaterna?", richTree, [
+  { role: "user", content: "Berätta om Maja Mångsysslare" },
+]);
+assert.match(narSoldiers.context, /Oskar Fält/);
+assert.doesNotMatch(narSoldiers.context, /Maja Mångsysslare/);
+
+// 3. Single-person question with "gammal" must NOT inject Längst livslängd or Arkivöversikt
+const oskarAge = retrieveContext("Hur gammal blev Oskar Fält?", richTree);
+assert.match(oskarAge.context, /Oskar Fält/);
+assert.doesNotMatch(oskarAge.context, /Längst livslängd:/);
+assert.doesNotMatch(oskarAge.context, /Arkivöversikt:/);
+
+// 5. farmor / morfar / mormor + meta.defaultHomeId fallback
+const gpTree = {
+  schemaVersion: 1,
+  meta: { defaultHomeId: "@I1@" },
+  indis: {
+    "@I1@": { id: "@I1@", slug: "I1", urlHash: "#person-I1", name: "Barn Test", famc: "@F1@", fams: [], notes: [], tags: [], events: [] },
+    "@I2@": { id: "@I2@", slug: "I2", urlHash: "#person-I2", name: "Far Test", famc: "@F2@", fams: ["@F1@"], notes: [], tags: [], events: [] },
+    "@I3@": { id: "@I3@", slug: "I3", urlHash: "#person-I3", name: "Mor Test", famc: "@F3@", fams: ["@F1@"], notes: [], tags: [], events: [] },
+    "@I4@": { id: "@I4@", slug: "I4", urlHash: "#person-I4", name: "Farmor Astrid", famc: "", fams: ["@F2@"], occu: "Bagare", notes: [], tags: [], events: [] },
+    "@I5@": { id: "@I5@", slug: "I5", urlHash: "#person-I5", name: "Morfar Bengt", famc: "", fams: ["@F3@"], occu: "Urmakare", notes: [], tags: [], events: [] },
+    "@I6@": { id: "@I6@", slug: "I6", urlHash: "#person-I6", name: "Mormor Clara", famc: "", fams: ["@F3@"], occu: "Sömmerska", notes: [], tags: [], events: [] },
+  },
+  fams: {
+    "@F1@": { id: "@F1@", husb: "@I2@", wife: "@I3@", chil: ["@I1@"] },
+    "@F2@": { id: "@F2@", husb: "", wife: "@I4@", chil: ["@I2@"] },
+    "@F3@": { id: "@F3@", husb: "@I5@", wife: "@I6@", chil: ["@I3@"] },
+  },
+};
+const gpRes = retrieveContext("Berätta om min farmor, morfar och mormor", gpTree);
+assert.match(gpRes.context, /Barn Test \[I1\]/, "Ska falla tillbaka på meta.defaultHomeId");
+assert.match(gpRes.context, /Farmor Astrid \[I4\].*Bagare/);
+assert.match(gpRes.context, /Morfar Bengt \[I5\].*Urmakare/);
+assert.match(gpRes.context, /Mormor Clara \[I6\].*Sömmerska/);
 
 console.log("Alla chatt- och Access-tester passerade.");
