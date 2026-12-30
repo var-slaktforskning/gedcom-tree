@@ -12,7 +12,8 @@
 # 4. Compute the SHA-256 of the GitHub source tarball archive/refs/tags/vX.Y.Z.tar.gz,
 #    which is what a data repository's engine loader verifies.
 # 5. If SLAKT_BUMP_TOKEN is set, open a version-bump PR in the data repository.
-#    Re-running on the latest released commit resumes steps 4 and 5.
+# 6. Verify the bump PR diff, wait for the data repository CI, and squash-merge it.
+#    Re-running on the latest released commit resumes unfinished steps 4 through 6.
 #
 # Environment:
 #   GH_TOKEN           token for this repository (contents: write, pull-requests: read)
@@ -243,10 +244,14 @@ esac
 if [ "$BRANCH_STATUS" -eq 0 ]; then
   OPEN_PRS="$(GH_TOKEN="$SLAKT_BUMP_TOKEN" gh pr list --repo "$DATA_REPO" --head "$BRANCH" --state open --json number --jq 'length' 2>/dev/null || true)"
   [[ "$OPEN_PRS" =~ ^[0-9]+$ ]] || die "Could not list pull requests for ${BRANCH} in the data repository."
-  if [ "$OPEN_PRS" -gt 0 ]; then
-    notice "An open bump PR for ${BRANCH} already exists; not opening a duplicate."
-    exit 0
+  if [ "$OPEN_PRS" -gt 1 ]; then
+    die "Multiple open bump PRs for ${BRANCH}; refusing to merge automatically."
   fi
+  if [ "$OPEN_PRS" -eq 1 ]; then
+    notice "An open bump PR for ${BRANCH} already exists; continuing with its automatic merge."
+    BUMP_PR="$(GH_TOKEN="$SLAKT_BUMP_TOKEN" gh pr list --repo "$DATA_REPO" --head "$BRANCH" --state open --json number --jq '.[0].number' 2>/dev/null || true)"
+    [[ "$BUMP_PR" =~ ^[0-9]+$ ]] || die "Could not identify the open bump PR for ${BRANCH}."
+  else
   # The earlier run pushed the branch but failed to open the PR. Reuse the branch
   # only if it contains the expected version and checksum.
   git_data fetch --quiet --depth 1 origin "refs/heads/${BRANCH}" >/dev/null 2>&1 \
@@ -256,6 +261,7 @@ if [ "$BRANCH_STATUS" -eq 0 ]; then
     die "Existing branch ${BRANCH} does not pin the expected version and sha256; not opening a PR."
   fi
   notice "Branch ${BRANCH} exists without an open PR; opening the missing PR."
+  fi
 else
 
 # Replace only engine.version and engine.sha256, preserving formatting.
@@ -300,6 +306,8 @@ git_data -c user.name="Daniel Eriksson" -c user.email="47656513+daerio@users.nor
 git_data push --quiet origin "refs/heads/${BRANCH}" >/dev/null 2>&1 || die "Could not push ${BRANCH} to the data repository."
 fi
 
+BUMP_PR="${BUMP_PR:-}"
+if [ -z "$BUMP_PR" ]; then
 RELEASE_URL="https://github.com/${RELEASE_REPO}/releases/tag/${NEXT}"
 BODY_FILE="${WORK}/pr-body.md"
 {
@@ -309,7 +317,7 @@ BODY_FILE="${WORK}/pr-body.md"
   if [ -n "$PR_NUMBER" ]; then
     printf -- '- Motor-PR: https://github.com/%s/pull/%s\n' "$RELEASE_REPO" "$PR_NUMBER"
   fi
-  printf '\nSkapad automatiskt efter releasen. Granska och kör `node scripts/sync_slakttrad.mjs --check` innan merge.\n\n'
+  printf '\nSkapad automatiskt efter releasen. PR:en mergas automatiskt när CI är grön och ändringen endast gäller engine.version och engine.sha256. Om CI misslyckas lämnas PR:en öppen.\n\n'
   printf '/Pham, Daniels agent (automatiskt arbetsflöde)\n'
 } >"$BODY_FILE"
 
@@ -317,3 +325,13 @@ PR_URL="$(GH_TOKEN="$SLAKT_BUMP_TOKEN" gh pr create --repo "$DATA_REPO" --base m
   --title "Uppdatera släktträdsmotor till gedcom-tree ${NEXT}" --body-file "$BODY_FILE" 2>/dev/null || true)"
 [ -n "$PR_URL" ] || die "Pushed ${BRANCH} but could not open the bump PR in the data repository."
 log "Opened bump PR: ${PR_URL}"
+BUMP_PR="${PR_URL##*/}"
+[[ "$BUMP_PR" =~ ^[0-9]+$ ]] || die "Could not identify the newly opened bump PR."
+fi
+
+# ---------------------------------------------------------------- automatic merge
+# An explicit exception for engine bump PRs: merge only the verified config change
+# after the data repository's own CI succeeds.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUMP_PR="$BUMP_PR" DATA_REPO="$DATA_REPO" BRANCH="$BRANCH" NEXT="$NEXT" SHA="$SHA" WORK="$WORK" \
+  node "$SCRIPT_DIR/merge_bump.mjs"

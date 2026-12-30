@@ -73,14 +73,19 @@ jobs:
 2. **Version:** the next version is computed from the latest `vX.Y.Z` release tag. The default is a **minor** bump (`v1.7.0` → `v1.8.0`). Label the pull request **`patch`** for a patch bump (`v1.7.1`) or **`major`** for a major bump (`v2.0.0`); `major` wins if both labels are present. Only the merged pull request whose merge commit is exactly the released commit is used. If there is none, the release is a minor bump titled `vX.Y.Z – <commit subject>`.
 3. **Release:** a lightweight tag and a GitHub release are created on the merged commit, titled `vX.Y.Z – <PR title>`, with the merged PR's description as release notes. Releases have no uploaded assets; consumers download GitHub's source tarball `archive/refs/tags/vX.Y.Z.tar.gz`.
 4. **Exact version tags:** the workflow creates only the exact `vX.Y.Z` tag for each release. It never creates or moves major tags (`v1`, `v2`, …), and the repository ruleset protecting all `v*` tags remains in place. The legacy `v1` tag stays frozen at v1.0.0.
-5. **Data repository bump:** the workflow computes the SHA-256 of that source tarball and, if the secret `SLAKT_BUMP_TOKEN` is configured, opens a pull request in the data repository that updates `engine.version` and `engine.sha256` in `slakt.config.json`. If a previous run pushed the bump branch but could not open the pull request, a re-run opens the missing pull request. The bump is skipped when an open pull request for that branch exists or the data repository already pins that version. If the secret is missing, this step is skipped with a notice and the release is still created.
+5. **Data repository bump:** the workflow computes the SHA-256 of that source tarball and, if the secret `SLAKT_BUMP_TOKEN` is configured, opens a pull request in the data repository that updates `engine.version` and `engine.sha256` in `slakt.config.json`. If a previous run pushed the bump branch but could not open the pull request, a re-run opens the missing pull request. An existing open pull request for that branch is reused. The bump is skipped when the data repository already pins that version. If the secret is missing, this step is skipped with a notice and the release is still created.
+
+6. **Automatic merge:** the workflow verifies that the bump pull request changes only `engine.version` and `engine.sha256` in `slakt.config.json` to the released values. It then waits up to 20 minutes for the data repository's pull request workflows, including `.github/workflows/validate.yml`, to finish on that same commit. If every workflow succeeds, it verifies the diff again and squash-merges the pull request, deleting its branch. If CI fails, the timeout expires, or the diff is unexpected, the pull request is left open and the release workflow fails with a notice. Re-running the workflow for the latest released commit resumes this process for an existing open bump pull request. This automatic merge is limited to engine bump pull requests.
 
 ### Required secret: `SLAKT_BUMP_TOKEN`
 
 A fine-grained personal access token (or GitHub App installation token) scoped **only** to the private data repository `var-slaktforskning/slaktforskning`, with:
 
-- **Contents:** Read and write (push the bump branch)
-- **Pull requests:** Read and write (open the bump pull request)
+- **Contents:** Read and write (push the bump branch, squash-merge the pull request, and delete the branch)
+- **Pull requests:** Read and write (open, inspect, and merge the bump pull request)
+- **Actions:** Read-only (read the data repository's CI workflow results)
 - An **expiry date** (rotate before it expires)
+
+Merging itself requires no permissions beyond Contents and Pull requests. Actions read access is additionally needed to wait for CI, because fine-grained personal access tokens cannot read check runs.
 
 Store it as a repository Actions secret named `SLAKT_BUMP_TOKEN` in `gedcom-tree`. Secrets are encrypted and are never exposed in logs or to pull requests from forks; the workflow passes it only to the release step and never prints it.

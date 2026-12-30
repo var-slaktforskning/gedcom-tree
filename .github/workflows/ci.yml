@@ -30,3 +30,6 @@ jobs:
 
       - name: Clean GEDCOM exporter unit tests
         run: node scripts/test_export_clean_gedcom.mjs
+
+      - name: Automatic merge unit tests
+        run: node --test .github/scripts/test_merge_bump.mjs
