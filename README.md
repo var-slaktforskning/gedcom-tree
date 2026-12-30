@@ -62,3 +62,22 @@ jobs:
       sha256: false # set true if the data repo uses Git SHA-256
       run_build_publish: true
 ```
+
+## Automated Releases
+
+`.github/workflows/release.yml` runs on every push to `main` (and via manual dispatch on `main`) and creates the next release automatically:
+
+1. **Skip rules:** nothing happens if the commit is already tagged with a `vX.Y.Z` release, or if only non-engine files changed since the latest release (`docs/`, `README*`, `LICENSE*`, `.gitignore`, `.github/`).
+2. **Version:** the next version is computed from the latest `vX.Y.Z` release tag. The default is a **minor** bump (`v1.7.0` → `v1.8.0`). Label the pull request **`patch`** for a patch bump (`v1.7.1`) or **`major`** for a major bump (`v2.0.0`); `major` wins if both labels are present.
+3. **Release:** a lightweight tag and a GitHub release are created on the merged commit, titled `vX.Y.Z – <PR title>`, with the merged PR's description as release notes. Releases have no uploaded assets; consumers download GitHub's source tarball `archive/refs/tags/vX.Y.Z.tar.gz`.
+4. **Data repository bump:** the workflow computes the SHA-256 of that source tarball and, if the secret `SLAKT_BUMP_TOKEN` is configured, opens a pull request in the data repository that updates `engine.version` and `engine.sha256` in `slakt.config.json`. If the secret is missing, this step is skipped with a notice and the release is still created.
+
+### Required secret: `SLAKT_BUMP_TOKEN`
+
+A fine-grained personal access token (or GitHub App installation token) scoped **only** to the private data repository `var-slaktforskning/slaktforskning`, with:
+
+- **Contents:** Read and write (push the bump branch)
+- **Pull requests:** Read and write (open the bump pull request)
+- An **expiry date** (rotate before it expires)
+
+Store it as a repository Actions secret named `SLAKT_BUMP_TOKEN` in `gedcom-tree`. Secrets are encrypted and are never exposed in logs or to pull requests from forks; the workflow passes it only to the release step and never prints it.
