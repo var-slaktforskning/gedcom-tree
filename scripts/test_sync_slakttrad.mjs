@@ -716,6 +716,125 @@ try {
     assert.doesNotMatch(appJs, /setAttribute\('aria-checked'/);
   });
 
+  // Ladda helper-logiken för sammanfattning av yrken direkt ur web/app.js
+  const occuMatch = appJsSrc.match(/\/\* OCCUPATION_SUMMARY_START \*\/([\s\S]*?)\/\* OCCUPATION_SUMMARY_END \*\//);
+  assert.ok(occuMatch, 'Hittade OCCUPATION_SUMMARY-markörerna i web/app.js');
+  const { summarizeOccupations, splitTopLevelSemicolons } = new Function(`${resiMatch[1]}\n${occuMatch[1]}; return { summarizeOccupations, splitTopLevelSemicolons };`)();
+
+  test('Yrke: explicit _PRIMARY vinner och ren sammanfattning dubbleras inte i detaljlistan', () => {
+    const p = {
+      occus: [
+        { val: 'Biträde, Testbutik', date: 'FROM 1950 TO 1955' },
+        { val: 'Sekreterare, Testbolag AB', date: 'FROM 1960 TO 1980' },
+        { val: 'Sekreterare/Assistent', primary: true },
+      ],
+    };
+    const res = summarizeOccupations(p, s => s.replace(/^FROM (.+) TO (.+)$/, '$1 – $2'), 2026);
+    assert.equal(res.primary.val, 'Sekreterare/Assistent');
+    assert.equal(res.primary.reason, 'primary');
+    assert.equal(res.isSummaryOnly, true);
+    assert.equal(res.moreCount, 2);
+    assert.equal(res.items.length, 2);
+    assert.equal(res.items[0].val, 'Biträde, Testbutik');
+    assert.equal(res.items[1].val, 'Sekreterare, Testbolag AB');
+  });
+
+  test('Yrke: explicit 1 TITL används som huvudtitel när _PRIMARY saknas', () => {
+    const p = {
+      titl: 'Banarbetare',
+      occus: [{ val: 'Vallpojke', date: '1905' }],
+    };
+    const res = summarizeOccupations(p, s => s, 2026);
+    assert.equal(res.primary.val, 'Banarbetare');
+    assert.equal(res.primary.reason, 'titl');
+    assert.equal(res.isSummaryOnly, true);
+    assert.equal(res.moreCount, 1);
+  });
+
+  test('Yrke: längst dokumenterad period (>= 2 år) vinner utan _PRIMARY/TITL', () => {
+    const p = {
+      occus: [
+        { val: 'Vallpojke', date: '1905' },
+        { val: 'Banarbetare', date: 'FROM 1924 TO 1959' },
+        { val: 'Banvakt', date: 'FROM 1926 TO 1941' },
+      ],
+    };
+    const res = summarizeOccupations(p, s => s, 2026);
+    assert.equal(res.primary.val, 'Banarbetare');
+    assert.equal(res.primary.reason, 'duration');
+    assert.equal(res.moreCount, 2);
+    assert.equal(res.isSummaryOnly, false);
+  });
+
+  test('Yrke: historiska/ovanliga yrken prioriteras över generiska utan datum', () => {
+    const p = {
+      occus: [
+        { val: 'Dräng' },
+        { val: 'Torpare' },
+        { val: 'Klarinettblåsare (Exempelregemente)' },
+      ],
+    };
+    const res = summarizeOccupations(p, s => s, 2026);
+    assert.equal(res.primary.val, 'Klarinettblåsare (Exempelregemente)');
+    assert.equal(res.primary.reason, 'score');
+    assert.equal(res.moreCount, 2);
+  });
+
+  test('Yrke: deduplicering slår ihop dubbletter och bestämd form (moreCount=0)', () => {
+    const p1 = { occus: [{ val: 'Tegelslagare', date: '1832' }, { val: 'Tegelslagare' }] };
+    const r1 = summarizeOccupations(p1, s => s, 2026);
+    assert.equal(r1.primary.val, 'Tegelslagare');
+    assert.equal(r1.moreCount, 0);
+
+    const p2 = { occus: [{ val: 'Kyrkvärd', date: 'TO 1800' }, { val: 'Kyrkvärden' }] };
+    const r2 = summarizeOccupations(p2, s => s, 2026);
+    assert.equal(r2.primary.val, 'Kyrkvärd');
+    assert.equal(r2.moreCount, 0);
+  });
+
+  test('splitTopLevelSemicolons delar inte inne i parenteser', () => {
+    assert.deepEqual(
+      splitTopLevelSemicolons('Torpare (By A, Socken 1; By B, Socken 2); Jordbruksarbetare (By C)'),
+      ['Torpare (By A, Socken 1; By B, Socken 2)', 'Jordbruksarbetare (By C)']
+    );
+  });
+
+  test('sync_slakttrad bygger occus[] med primary:true för 2 _PRIMARY Y samt titl för 1 TITL', () => {
+    const root = fs.mkdtempSync(path.join(tmpDir, 'occu-root-'));
+    fs.mkdirSync(path.join(root, 'gedcom'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'web'), { recursive: true });
+    const srcWeb = path.join(__dirname, '..', 'web');
+    for (const f of ['index.html', 'app.js', 'styles.css']) {
+      fs.copyFileSync(path.join(srcWeb, f), path.join(root, 'web', f));
+    }
+    fs.writeFileSync(path.join(root, 'slakt.config.json'), JSON.stringify({
+      schemaVersion: 1,
+      title: 'Testträd',
+      defaultHomeId: '@I1@',
+      roots: [{ id: '@I1@', displayName: 'Test Person' }],
+    }), 'utf8');
+    fs.writeFileSync(path.join(root, 'gedcom', 'Slakttrad_sammanfogat.ged'), [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Anna /Test/',
+      '1 TITL Exempeltitel',
+      '1 OCCU Biträde, Testbutik',
+      '2 DATE FROM 1950 TO 1955',
+      '1 OCCU Sekreterare',
+      '2 _PRIMARY Y',
+      '0 TRLR',
+    ].join('\r\n') + '\r\n', 'utf8');
+    const r = spawnSync(process.execPath, [SYNC_SCRIPT, `--root=${root}`], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `Förväntade exit 0, fick ${r.status}\nstderr: ${r.stderr}`);
+    const built = JSON.parse(fs.readFileSync(path.join(root, 'data', 'tree-data.json'), 'utf8'));
+    const p = built.indis['@I1@'];
+    assert.equal(p.titl, 'Exempeltitel');
+    assert.equal(p.occus.length, 2);
+    assert.equal(p.occus[0].primary, undefined);
+    assert.equal(p.occus[1].val, 'Sekreterare');
+    assert.equal(p.occus[1].primary, true);
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

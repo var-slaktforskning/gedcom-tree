@@ -34,6 +34,8 @@ try {
     "1 BIRT",
     "2 DATE 1800",
     "2 _LEVEL detail",
+    "1 OCCU Snickare",
+    "2 _PRIMARY Y",
     "1 OBJE @M1@",
     "1 OBJE @M2@",
     "1 FAMS @F1@",
@@ -56,7 +58,7 @@ try {
   ].join("\r\n") + "\r\n";
 
   const outNoChan = cleanGedcomContent(sample, { addChan: false });
-  assert.doesNotMatch(outNoChan, /_(?:ORIG|TAG|MIL_AKT|REPORT|LEVEL|URL|ORIG_TXT|MOD_TXT|SV_TXT)\b/);
+  assert.doesNotMatch(outNoChan, /_(?:ORIG|TAG|MIL_AKT|REPORT|LEVEL|PRIMARY|URL|ORIG_TXT|MOD_TXT|SV_TXT)\b/);
   assert.doesNotMatch(outNoChan, /fortsatt/);
   assert.doesNotMatch(outNoChan, /Testrapport/);
   assert.match(outNoChan, /1 WWW https:\/\/example\.com\/source1/);

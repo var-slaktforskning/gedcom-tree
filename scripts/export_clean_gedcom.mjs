@@ -15,6 +15,7 @@ const CUSTOM_DROP_TAGS = new Set([
   "_MIL_AKT",
   "_REPORT",
   "_LEVEL",
+  "_PRIMARY",
   "_ORIG_TXT",
   "_MOD_TXT",
   "_SV_TXT",
