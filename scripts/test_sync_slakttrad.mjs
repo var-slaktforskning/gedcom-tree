@@ -598,7 +598,58 @@ try {
 
   const archFmtMatch = appJsSrc.match(/\/\* ARCHIVE_NOTE_FMT_START \*\/([\s\S]*?)\/\* ARCHIVE_NOTE_FMT_END \*\//);
   assert.ok(archFmtMatch, 'Hittade ARCHIVE_NOTE_FMT-markörerna i web/app.js');
-  const { formatArchiveNoteText } = new Function(`${archFmtMatch[1]}; return { formatArchiveNoteText };`)();
+  const { formatArchiveNoteText, isHiddenProfileNote, isArchiveNote, searchableNotesOf, storyNotesOf } = new Function(`${archFmtMatch[1]}; return { formatArchiveNoteText, isHiddenProfileNote, isArchiveNote, searchableNotesOf, storyNotesOf };`)();
+
+  test('isHiddenProfileNote döljer negativa sökningar och överspelade arbetsnotiser', () => {
+    assert.equal(isHiddenProfileNote('[NEGATIV SÖKNING / AI – Riksarkivet 2026-12-26] Fel uppslag.'), true);
+    assert.equal(isHiddenProfileNote('[AI-STÄDNING 2026-12-29] Holger-dubblett sammanslagen hit.'), true);
+    assert.equal(isHiddenProfileNote('[LÖST 2026-12-30 – se nedan] Gammal notering.'), true);
+    assert.equal(isHiddenProfileNote('[ERSATT 2026-12-30] Gammal hypotes.'), true);
+    assert.equal(isHiddenProfileNote('[LÖSTÄNDER] Ska inte döljas.'), false);
+    assert.equal(isHiddenProfileNote('Växte upp på gården i Roslagen.'), false);
+    assert.equal(isHiddenProfileNote('[NY FORSKNING / AI – Riksarkivet 2026-12-29] Verifierad.'), false);
+    assert.equal(isHiddenProfileNote('[KÄLLKONTROLL – Riksarkivet 2026-12-26] Notis.'), false);
+    assert.equal(isHiddenProfileNote('[OVERIFIERAD LEDTRÅD – annan forskare] Behålls.'), false);
+  });
+
+  test('isArchiveNote sorterar källnoteringar och källurklipp till arkivrutan', () => {
+    assert.equal(isArchiveNote('[KÄLLKONTROLL – Riksarkivet 2026-12-26] Notis.'), true);
+    assert.equal(isArchiveNote('[AI-forskning / Riksarkivet 2026-12-26] Notis.'), true);
+    assert.equal(isArchiveNote('[SOLDATREGISTERSÖKNING 2026-12-26] Negativ träff.'), true);
+    assert.equal(isArchiveNote('[GMR-KONTROLL 1761–1764] Notis.'), true);
+    assert.equal(isArchiveNote('[Holger-källa] Text.'), true);
+    assert.equal(isArchiveNote('Källurklipp & tolkningstabell: kallor/test.md'), true);
+    assert.equal(isArchiveNote('Källurklipp: kallor/test.md'), true);
+    assert.equal(isArchiveNote('[NY FORSKNING / AI – Riksarkivet 2026-12-29] Verifierad.'), true);
+    assert.equal(isArchiveNote('[VERIFIERAD 2026-12-30] Dopbok.'), true);
+    assert.equal(isArchiveNote('[VERIFIERAD] Kort.'), true);
+    assert.equal(isArchiveNote('[UPPFÖLJNING / AI] Nästa steg.'), true);
+    assert.equal(isArchiveNote('[VERIFIERADE UPPGIFTER] Ska ej matcha av misstag.'), false);
+    assert.equal(isArchiveNote('[UPPFÖLJNINGSBREV] Familjebrev från Amerika.'), false);
+    assert.equal(isArchiveNote('Växte upp på gården i Roslagen.'), false);
+    assert.equal(isArchiveNote('[DÖDSRUNA 1948] Avled fridfullt.'), false);
+  });
+
+  test('searchableNotesOf och storyNotesOf filtrerar konsekvent för sökning och tidslinje', () => {
+    const person = {
+      notes: [
+        '[NEGATIV SÖKNING / AI – Riksarkivet 2026-12-26] Lång negativ sökning som inte ska läcka.',
+        '[ERSATT 2026-12-30] Gammal hypotes.',
+        '[KÄLLKONTROLL – Riksarkivet 2026-12-26] Dopbokens sida stämmer.',
+        '[DÖDSRUNA 1948] Avled fridfullt i sitt hem.',
+        'Växte upp på gården i Roslagen.'
+      ]
+    };
+    assert.deepEqual(searchableNotesOf(person), [
+      '[KÄLLKONTROLL – Riksarkivet 2026-12-26] Dopbokens sida stämmer.',
+      '[DÖDSRUNA 1948] Avled fridfullt i sitt hem.',
+      'Växte upp på gården i Roslagen.'
+    ]);
+    assert.deepEqual(storyNotesOf(person), [
+      '[DÖDSRUNA 1948] Avled fridfullt i sitt hem.',
+      'Växte upp på gården i Roslagen.'
+    ]);
+  });
 
   test('formatArchiveNoteText tar bort överflödiga AI-prefix men behåller varningsetiketter', () => {
     assert.equal(
