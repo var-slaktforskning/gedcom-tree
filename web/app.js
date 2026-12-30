@@ -511,24 +511,37 @@
   }
   function scoreOccupation(val) {
     const words = normOccuKey(val).split(/[^a-zåäöé]+/).filter(Boolean);
-    if (words.some(w => /(?:soldat|livgrenadjär|grenadjär|fältjägare|korpral|sergeant|fanjunkare|officer|ryttare|dragon|båtsman|klarinettblåsare|regementsmusiker|nämndeman|kyrkvärd|kyrkvärden|kyrkoväktare|fjärdingsman|sexman|klockare|rusthållare|riksdagsman|ordförande|medgrundare|kassör)$/.test(w))) return 40;
-    if (words.some(w => /(?:mästare|smed|snickare|skräddare|skomakare|tegelslagare|banvakt|banarbetare|rörmokare|eldare|sekreterare|assistent|perforatris|stansoperatris|skrivare|lärare|lärarinna|sjuksköterska|barnmorska|sömmerska|kokerska|kolare|mjölnare|sågare|timmerman|murare|målare|kusk|ingenjör)$/.test(w))) return 30;
-    if (words.some(w => /(?:hemmansägare|skattebonde|frälsebonde|lantbonde|danneman|bonde|brukare|arrendator|rättare)$/.test(w))) return 20;
-    if (words.some(w => /(?:torpare|arbetare|statare|hyttdräng|halldräng|biträde|broderi|försäljning|servering|hemmafru|fru)$/.test(w))) return 10;
+    if (words.some(w => /(?:soldat|livgrenadjär|grenadjär|fältjägare|korpral|sergeant|fanjunkare|officer|ryttare|dragon|båtsman|klarinettblåsare|regementsmusiker|nämndeman|kyrkvärd|kyrkoväktare|fjärdingsman|sexman|klockare|rusthållare|riksdagsman|ordförande|medgrundare|kassör|borgmästare|rådman)(?:n|en|na|nen)?$/.test(w))) return 40;
+    if (words.some(w => /(?:mästare|smed|snickare|skräddare|skomakare|tegelslagare|banvakt|banarbetare|rörmokare|eldare|sekreterare|assistent|perforatris|stansoperatris|skrivare|lärare|lärarinna|sjuksköterska|barnmorska|sömmerska|kokerska|kolare|mjölnare|sågare|timmerman|murare|målare|kusk|ingenjör)(?:n|en|na|nen)?$/.test(w))) return 30;
+    if (words.some(w => /(?:hemmansägare|skattebonde|frälsebonde|lantbonde|danneman|bonde|brukare|arrendator|rättare)(?:n|en|na|nen)?$/.test(w))) return 20;
+    if (words.some(w => /(?:torpare|arbetare|statare|hyttdräng|halldräng|biträde|broderi|försäljning|servering|hemmafru|fru)(?:n|en|na|t)?$/.test(w))) return 10;
     return 0;
+  }
+  function occuPlaceLabel(it) {
+    if (!it || !it.plac) return '';
+    const shortPlac = compactPlace(it.plac);
+    if (!shortPlac) return '';
+    const firstSeg = shortPlac.split(',')[0].trim().toLowerCase();
+    if (firstSeg && String(it.val || '').toLowerCase().includes(firstSeg)) return '';
+    return shortPlac;
   }
   function computeKvSpanLayout(os, rs, hasMilAkt) {
     const hasOccu = Boolean(os);
     const hasResi = Boolean(rs);
     const hasMil = Boolean(hasMilAkt);
     let occuFull = hasOccu && os.moreCount > 0;
+    let milFull = false;
     let resiFull = hasResi && rs.otherUniqueCount > 0;
     const compactCount = (hasOccu && !occuFull ? 1 : 0) + (hasMil ? 1 : 0) + (hasResi && !resiFull ? 1 : 0);
     if (compactCount === 1) {
       if (hasOccu && !occuFull) occuFull = true;
-      if (hasResi && !resiFull) resiFull = true;
+      else if (hasMil) milFull = true;
+      else if (hasResi && !resiFull) resiFull = true;
+    } else if (compactCount === 3) {
+      // Yrke + Soldatakt delar rad, Hemort får hel bredd (ingen ensam halv rad)
+      resiFull = true;
     }
-    return { occuFull, resiFull };
+    return { occuFull, milFull, resiFull };
   }
   function parseOccuDuration(dateStr, p, nowYear) {
     const clean = String(dateStr || '').replace(/@#D[^@]+@/g, '').trim();
@@ -2535,14 +2548,8 @@
       const rows = os.items.map(it => {
         const dTxt = it.dateLabel ? esc(it.dateLabel) : 'Odaterad';
         const star = it.isPrimary ? ' <span class="kv-resi-star" title="Huvudyrke">★</span>' : '';
-        let placHtml = '';
-        if (it.plac) {
-          const shortPlac = compactPlace(it.plac);
-          const firstSeg = shortPlac.split(',')[0].trim().toLowerCase();
-          if (shortPlac && (!firstSeg || !it.val.toLowerCase().includes(firstSeg))) {
-            placHtml = `<span class="kv-occu-plac"> · ${esc(shortPlac)}</span>`;
-          }
-        }
+        const placLabel = occuPlaceLabel(it);
+        const placHtml = placLabel ? `<span class="kv-occu-plac"> · ${esc(placLabel)}</span>` : '';
         const titleAttr = it.note ? ` title="${esc(it.note)}"` : '';
         return `<li class="kv-resi-item${it.isPrimary ? ' is-primary' : ''}"${titleAttr}><span class="kv-resi-date">${dTxt}</span><span class="kv-resi-place">${esc(it.val)}${placHtml}${star}</span></li>`;
       }).join('');
@@ -2589,7 +2596,7 @@
         <div><div class="kv-label">Född</div><div class="kv-val">${esc(svDate(p.birtDate) || 'Okänt')}${p.birtPlac ? '<br><span style="font-weight:400;color:var(--ink-soft)">' + esc(p.birtPlac) + '</span>' : ''}</div></div>
         <div><div class="kv-label">Död</div><div class="kv-val">${esc(svDate(p.deatDate) || (p.birtYear && p.birtYear > 1930 ? '—' : 'Okänt'))}${p.deatPlac ? '<br><span style="font-weight:400;color:var(--ink-soft)">' + esc(p.deatPlac) + '</span>' : ''}</div></div>
         ${renderOccuKv(occuSum, kvLayout.occuFull)}
-        ${p.milAkt ? `<div><div class="kv-label">Soldatakt (Centrala Soldatreg.)</div><div class="kv-val"><code>${esc(p.milAkt)}</code></div></div>` : ''}
+        ${p.milAkt ? `<div${kvLayout.milFull ? ' class="kv-full"' : ''}><div class="kv-label">Soldatakt (Centrala Soldatreg.)</div><div class="kv-val"><code>${esc(p.milAkt)}</code></div></div>` : ''}
         ${renderResiKv(resiSum, kvLayout.resiFull)}
         ${p.deatCaus ? `<div style="grid-column:1/-1"><div class="kv-label">Dödsorsak</div><div class="kv-val">${esc(p.deatCaus)}</div></div>` : ''}
       </div>`;

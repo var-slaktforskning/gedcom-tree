@@ -719,7 +719,7 @@ try {
   // Ladda helper-logiken för sammanfattning av yrken direkt ur web/app.js
   const occuMatch = appJsSrc.match(/\/\* OCCUPATION_SUMMARY_START \*\/([\s\S]*?)\/\* OCCUPATION_SUMMARY_END \*\//);
   assert.ok(occuMatch, 'Hittade OCCUPATION_SUMMARY-markörerna i web/app.js');
-  const { summarizeOccupations, splitTopLevelSemicolons, scoreOccupation, computeKvSpanLayout } = new Function(`${resiMatch[1]}\n${occuMatch[1]}; return { summarizeOccupations, splitTopLevelSemicolons, scoreOccupation, computeKvSpanLayout };`)();
+  const { summarizeOccupations, splitTopLevelSemicolons, scoreOccupation, occuPlaceLabel, computeKvSpanLayout } = new Function(`${resiMatch[1]}\n${occuMatch[1]}; return { summarizeOccupations, splitTopLevelSemicolons, scoreOccupation, occuPlaceLabel, computeKvSpanLayout };`)();
 
   test('Yrke: explicit _PRIMARY vinner och ren sammanfattning dubbleras inte i detaljlistan', () => {
     const p = {
@@ -835,34 +835,52 @@ try {
     assert.equal(p.occus[1].primary, true);
   });
 
-  test('scoreOccupation hanterar svenska sammansättningar och å/ä/ö', () => {
+  test('scoreOccupation hanterar svenska sammansättningar, böjningar och å/ä/ö', () => {
     assert.equal(scoreOccupation('Gruvarbetare'), 10);
     assert.equal(scoreOccupation('Bruksarbetare'), 10);
     assert.equal(scoreOccupation('Skogsarbetare'), 10);
     assert.equal(scoreOccupation('Sockenskräddare'), 30);
     assert.equal(scoreOccupation('Byskomakare'), 30);
     assert.equal(scoreOccupation('Hammarsmed'), 30);
+    assert.equal(scoreOccupation('Sjuksköterskan'), 30);
+    assert.equal(scoreOccupation('Barnmorskan'), 30);
+    assert.equal(scoreOccupation('Lärarinnan'), 30);
     assert.equal(scoreOccupation('Nämndeman'), 40);
     assert.equal(scoreOccupation('Båtsman'), 40);
     assert.equal(scoreOccupation('Kyrkvärd'), 40);
+    assert.equal(scoreOccupation('Kyrkvärden'), 40);
+    assert.equal(scoreOccupation('Borgmästare'), 40);
+    assert.equal(scoreOccupation('Rådman'), 40);
     assert.equal(scoreOccupation('Dräng'), 0);
     assert.equal(scoreOccupation('Piga'), 0);
     assert.equal(scoreOccupation('Vallpojke'), 0);
   });
 
-  test('computeKvSpanLayout är symmetrisk när ena rutan är fullbredd', () => {
+  test('occuPlaceLabel visar ort utan ", Sverige" och döljer dubblerad ort', () => {
+    assert.equal(occuPlaceLabel({ val: 'Soldat', plac: 'Bygatan 1, Testsocken, Testlän, Sverige' }), 'Bygatan 1, Testsocken, Testlän');
+    assert.equal(occuPlaceLabel({ val: 'Biträde i Testsocken', plac: 'Testsocken, Testlän, Sverige' }), '');
+    assert.equal(occuPlaceLabel({ val: 'Snickare', plac: '' }), '');
+    assert.equal(occuPlaceLabel({ val: 'Snickare' }), '');
+    assert.match(appJsSrc, /const titleAttr = it\.note \? ` title="\$\{esc\(it\.note\)\}"` : '';/);
+  });
+
+  test('computeKvSpanLayout är symmetrisk och hanterar 1–3 kompakta rutor', () => {
     const oneOccu = { moreCount: 0 };
     const manyOccu = { moreCount: 3 };
     const oneResi = { otherUniqueCount: 0 };
     const manyResi = { otherUniqueCount: 2 };
     // Ett yrke + flera orter + ingen milAkt -> båda fullbredd (ingen ensam halv rad)
-    assert.deepEqual(computeKvSpanLayout(oneOccu, manyResi, false), { occuFull: true, resiFull: true });
+    assert.deepEqual(computeKvSpanLayout(oneOccu, manyResi, false), { occuFull: true, milFull: false, resiFull: true });
     // Flera yrken + en ort + ingen milAkt -> båda fullbredd
-    assert.deepEqual(computeKvSpanLayout(manyOccu, oneResi, false), { occuFull: true, resiFull: true });
+    assert.deepEqual(computeKvSpanLayout(manyOccu, oneResi, false), { occuFull: true, milFull: false, resiFull: true });
+    // Bara milAkt kompakt (yrke + hemort båda fullbredd) -> milAkt fullbredd
+    assert.deepEqual(computeKvSpanLayout(manyOccu, manyResi, true), { occuFull: true, milFull: true, resiFull: true });
+    // Alla tre kompakta -> Yrke + milAkt delar rad, Hemort fullbredd
+    assert.deepEqual(computeKvSpanLayout(oneOccu, oneResi, true), { occuFull: false, milFull: false, resiFull: true });
     // Ett yrke + en ort + ingen milAkt -> sida vid sida
-    assert.deepEqual(computeKvSpanLayout(oneOccu, oneResi, false), { occuFull: false, resiFull: false });
+    assert.deepEqual(computeKvSpanLayout(oneOccu, oneResi, false), { occuFull: false, milFull: false, resiFull: false });
     // Ett yrke + milAkt + flera orter -> Yrke & milAkt delar rad, Hemort fullbredd
-    assert.deepEqual(computeKvSpanLayout(oneOccu, manyResi, true), { occuFull: false, resiFull: true });
+    assert.deepEqual(computeKvSpanLayout(oneOccu, manyResi, true), { occuFull: false, milFull: false, resiFull: true });
   });
 
   console.log(`\nAlla ${passed} regressionstester passerade!`);
