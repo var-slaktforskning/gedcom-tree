@@ -21,6 +21,7 @@ jobs:
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 40        # includes up to 20 minutes waiting for data repository CI
     concurrency:
       group: release
       cancel-in-progress: false
@@ -37,7 +38,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Release and open engine bump PR
+      - name: Release and merge engine bump PR
         env:
           GH_TOKEN: ${{ github.token }}
           SLAKT_BUMP_TOKEN: ${{ secrets.SLAKT_BUMP_TOKEN }}
