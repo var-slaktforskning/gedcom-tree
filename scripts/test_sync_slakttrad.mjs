@@ -674,6 +674,33 @@ try {
     assert.equal(ctxResi.minor, undefined);
   });
 
+  test('Inställningsmeny och expanderbar chatt finns och har giltig syntax', () => {
+    const webDir = path.join(__dirname, '..', 'web');
+    const indexHtml = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
+    const chatJs = fs.readFileSync(path.join(webDir, 'chat.js'), 'utf8');
+    const chatCss = fs.readFileSync(path.join(webDir, 'chat.css'), 'utf8');
+    const stylesCss = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
+
+    // Syntax check on web/chat.js
+    new Function(chatJs);
+
+    // Settings menu replaced standalone theme-toggle
+    assert.match(indexHtml, /id="settings-trigger"/);
+    assert.match(indexHtml, /id="settings-menu"/);
+    assert.match(indexHtml, /id="theme-seg"/);
+    assert.match(indexHtml, /id="font-size-seg"/);
+    assert.doesNotMatch(indexHtml, /id="theme-toggle"/);
+
+    // Font size scale tokens exist
+    assert.match(stylesCss, /:root\[data-font-size="sm"\]/);
+    assert.match(stylesCss, /:root\[data-font-size="xl"\]/);
+
+    // Expandable chat controls and CSS
+    assert.match(chatJs, /id="chat-expand"/);
+    assert.match(chatJs, /chat-backdrop/);
+    assert.match(chatCss, /\.chat-panel\.expanded\b/);
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

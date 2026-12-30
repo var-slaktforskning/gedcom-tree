@@ -197,7 +197,7 @@
   }
   function tagBadgeHtml(t, small) {
     const m = tagMeta(t);
-    return `<span class="badge ${m.cls}"${small ? ' style="font-size:10px;padding:1px 6px;"' : ''}>${m.icon} ${esc(t)}</span>`;
+    return `<span class="badge ${m.cls}"${small ? ' style="font-size:0.625rem;padding:1px 6px;"' : ''}>${m.icon} ${esc(t)}</span>`;
   }
   function activeHighlightTag(p) {
     if (!state.highlightTags.size || !p.tags || !p.tags.length) return null;
@@ -1902,7 +1902,7 @@
       });
       sideHtml += `</div>`;
     } else if (lbState.tagMode) {
-      sideHtml += `<div class="lb-side-hdr">Taggade personer (0)</div><div class="lb-side-txt" style="font-size:12px;color:#9C9486;">Inga taggar ännu på den här bilden.</div>`;
+      sideHtml += `<div class="lb-side-hdr">Taggade personer (0)</div><div class="lb-side-txt" style="font-size:0.75rem;color:#9C9486;">Inga taggar ännu på den här bilden.</div>`;
     }
 
     if (item.origText) sideHtml += `<div class="lb-side-hdr">Originaltext</div><div class="lb-side-txt orig">${esc(item.origText)}</div>`;
@@ -1925,7 +1925,7 @@
       </div>`;
     }
 
-    sideHtml += `<div class="lb-side-hdr">Fil</div><div class="lb-side-txt" style="font-size:11.5px;color:#9C9486;word-break:break-all;">${esc(item.file)}</div>`;
+    sideHtml += `<div class="lb-side-hdr">Fil</div><div class="lb-side-txt" style="font-size:0.7188rem;color:#9C9486;word-break:break-all;">${esc(item.file)}</div>`;
     lbSide.innerHTML = sideHtml;
 
     // Bind tag editor controls
@@ -2278,8 +2278,8 @@
               </div>
             </div>
             <span style="display:flex;gap:8px;white-space:nowrap;flex-shrink:0;">
-              <a href="${esc(m.file)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-size:12px;font-weight:600;">Öppna PDF ↗</a>
-              ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-size:12px;">Källa ↗</a>` : ''}
+              <a href="${esc(m.file)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-size:0.75rem;font-weight:600;">Öppna PDF ↗</a>
+              ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-size:0.75rem;">Källa ↗</a>` : ''}
             </span>
           </div>
           ${rows ? `<table class="media-tbl"><tbody>${rows}</tbody></table>` : ''}
@@ -2352,10 +2352,10 @@
         html += renderReportsBlock(p.reports);
       }
       if (p.nick) {
-        html += `<div style="font-size:12px;color:var(--ink-soft);margin-bottom:8px;">Tilltalsnamn: <strong>${esc(p.nick)}</strong></div>`;
+        html += `<div style="font-size:0.75rem;color:var(--ink-soft);margin-bottom:8px;">Tilltalsnamn: <strong>${esc(p.nick)}</strong></div>`;
       }
       if (p.alt && p.alt.length) {
-        html += `<div style="font-size:12px;color:var(--ink-soft);margin-bottom:12px;">Alternativa namn: <strong>${esc(p.alt.join(', '))}</strong></div>`;
+        html += `<div style="font-size:0.75rem;color:var(--ink-soft);margin-bottom:12px;">Alternativa namn: <strong>${esc(p.alt.join(', '))}</strong></div>`;
       }
       html += renderHistoricalStrip(p);
       if (p.notes && p.notes.length) {
@@ -2413,7 +2413,7 @@
     else if (state.drawerTab === 'photos') {
       const photos = getPersonPhotos(p.id);
       if (!photos.length) {
-        body.innerHTML = `<div style="color:var(--ink-muted);font-size:13px;">Inga foton knutna till denna person ännu.</div>`;
+        body.innerHTML = `<div style="color:var(--ink-muted);font-size:0.8125rem;">Inga foton knutna till denna person ännu.</div>`;
       } else {
         let html = `<div class="photo-grid">`;
         photos.forEach((ph, idx) => {
@@ -2466,7 +2466,7 @@
       const { f, m } = getParents(p.id);
       let html = `<div class="section-hdr">Föräldrar</div>`;
       if (!f && !m) {
-        html += `<div style="font-size:13px;color:var(--ink-muted);margin-bottom:12px;">Inga föräldrar registrerade (forskningskandidat bakåt i tiden).</div>`;
+        html += `<div style="font-size:0.8125rem;color:var(--ink-muted);margin-bottom:12px;">Inga föräldrar registrerade (forskningskandidat bakåt i tiden).</div>`;
       } else {
         if (f && indis[f]) html += relCard(indis[f], 'Far');
         if (m && indis[m]) html += relCard(indis[m], 'Mor');
@@ -2564,7 +2564,7 @@
           html += `<div class="src-box">${linked}</div>`;
         });
       } else {
-        html += `<div style="color:var(--ink-muted);font-size:13px;margin-bottom:14px;">Ingen separat källpost registrerad (källor kan ibland finnas inne i berättelsetexten).</div>`;
+        html += `<div style="color:var(--ink-muted);font-size:0.8125rem;margin-bottom:14px;">Ingen separat källpost registrerad (källor kan ibland finnas inne i berättelsetexten).</div>`;
       }
       const parishHint = (p.birtPlac || p.deatPlac || '').split(',').pop().trim();
       const raUrl = parishHint
@@ -2594,7 +2594,7 @@
           ? `<button type="button" class="btn-sm primary" id="ev-open-map">🗺 Visa livsresa</button>`
           : '';
         html += `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-          <div style="font-size:12px;color:var(--ink-soft);flex:1 1 180px;">${infoTxt}</div>
+          <div style="font-size:0.75rem;color:var(--ink-soft);flex:1 1 180px;">${infoTxt}</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${minorBtn}${contextBtn}${mapBtn}</div>
         </div>`;
       }
@@ -2613,7 +2613,7 @@
             <div class="event-yr">${esc(yr)}</div>
             <div style="min-width:0;flex:1;">
               <div style="font-weight:600">${esc(st.label)}${minorTag}${contextTag}${pinTag}</div>
-              ${desc ? `<div style="font-size:12.5px;color:var(--ink-soft)">${esc(desc)}</div>` : ''}
+              ${desc ? `<div style="font-size:0.7813rem;color:var(--ink-soft)">${esc(desc)}</div>` : ''}
               ${srcHtml}
             </div>
           </div>`;
@@ -2642,9 +2642,9 @@
 
   function relCard(p, role) {
     const aiPill = p.origin === 'ai_new'
-      ? ' <span class="badge badge-ai-new" style="font-size:10px;padding:1px 6px;">✦ NY (AI)</span>'
+      ? ' <span class="badge badge-ai-new" style="font-size:0.625rem;padding:1px 6px;">✦ NY (AI)</span>'
       : (p.origin === 'ext_lead'
-        ? ' <span class="badge badge-ext-lead" style="font-size:10px;padding:1px 6px;">? LEDTRÅD</span>'
+        ? ' <span class="badge badge-ext-lead" style="font-size:0.625rem;padding:1px 6px;">? LEDTRÅD</span>'
         : '');
     const tagPills = (p.tags || []).map(t => ' ' + tagBadgeHtml(t, true)).join('');
     return `<div class="rel-card" data-pid="${p.id}">
@@ -2801,8 +2801,8 @@
     const top = matches.slice(0, 60);
     const renderSrRow = p => `<div class="sr-item" data-pid="${p.id}">
       <div>
-        <div style="font-weight:600">${esc(p.name)} <span style="font-family:ui-monospace,Consolas,monospace;font-size:11px;font-weight:500;color:var(--ink-muted);margin-left:4px;">${esc(p.id)}</span></div>
-        <div style="font-size:12px;color:var(--ink-soft)">${esc([lifespan(p), p.birtPlac, p.occu, p.milAkt ? 'Akt ' + p.milAkt : ''].filter(Boolean).join(' · '))}</div>
+        <div style="font-weight:600">${esc(p.name)} <span style="font-family:ui-monospace,Consolas,monospace;font-size:0.6875rem;font-weight:500;color:var(--ink-muted);margin-left:4px;">${esc(p.id)}</span></div>
+        <div style="font-size:0.75rem;color:var(--ink-soft)">${esc([lifespan(p), p.birtPlac, p.occu, p.milAkt ? 'Akt ' + p.milAkt : ''].filter(Boolean).join(' · '))}</div>
       </div>
       <span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
         ${p.reports && p.reports.length ? `<span class="badge badge-report">📄 Rapport${p.reports.length > 1 ? ' (' + p.reports.length + ')' : ''}</span>` : ''}
@@ -3001,7 +3001,7 @@
       <div class="tl-dot"></div>
       <div class="tl-card">
         <div class="tl-title">${esc(it.title)}</div>
-        ${it.sub ? `<div style="font-size:12px;color:var(--ink-soft)">${esc(it.sub)}</div>` : ''}
+        ${it.sub ? `<div style="font-size:0.75rem;color:var(--ink-soft)">${esc(it.sub)}</div>` : ''}
         ${it.excerpt ? `<div class="tl-excerpt">${esc(it.excerpt)}</div>` : ''}
         <div style="margin-top:6px;">${it.pids.map(pid => indis[pid] ? `<span class="chip" data-pid="${pid}">${esc(indis[pid].name)} ›</span>` : '').join('')}</div>
       </div>
@@ -3513,11 +3513,11 @@
           const mk = L.marker([pin.lat, pin.lng], { icon, zIndexOffset: isAct ? 800 : (300 + pin.id) });
           const popupRows = pin.steps.map(s => {
             const dStr = svDate(s.date) || (s.kind === 'RESI' ? 'Hemort' : 'Odaterad');
-            const ctxNote = s.context ? ' <em style="color:#B86B1F;font-size:11px;">(Förband / sannolikt)</em>' : '';
-            return `<div style="margin-bottom:5px;"><strong>#${s.stepNo} · ${esc(dStr)}</strong>${ctxNote}<br>${esc(s.label)}${s.plac ? `<br><span style="color:#666;font-size:11.5px;">${esc(s.plac)}</span>` : ''}</div>`;
+            const ctxNote = s.context ? ' <em style="color:#B86B1F;font-size:0.6875rem;">(Förband / sannolikt)</em>' : '';
+            return `<div style="margin-bottom:5px;"><strong>#${s.stepNo} · ${esc(dStr)}</strong>${ctxNote}<br>${esc(s.label)}${s.plac ? `<br><span style="color:#666;font-size:0.7188rem;">${esc(s.plac)}</span>` : ''}</div>`;
           }).join('');
-          const precNote = pin.precision === 'socken' ? '<div style="font-size:10.5px;color:#777;margin-top:4px;border-top:1px solid #eee;padding-top:3px;">Markör vid sockencentrum</div>' : '';
-          mk.bindPopup(`<div style="min-width:190px;max-width:260px;font-family:var(--sans);font-size:12.5px;line-height:1.4;">${popupRows}${precNote}</div>`);
+          const precNote = pin.precision === 'socken' ? '<div style="font-size:0.6563rem;color:#777;margin-top:4px;border-top:1px solid #eee;padding-top:3px;">Markör vid sockencentrum</div>' : '';
+          mk.bindPopup(`<div style="min-width:190px;max-width:260px;font-family:var(--sans);font-size:0.7813rem;line-height:1.4;">${popupRows}${precNote}</div>`);
           mk.bindTooltip(`<strong>#${esc(lbl)} · ${esc(pin.matchedName)}</strong><br>${esc(pin.steps[0].label)}${pin.steps.length > 1 ? ` (+${pin.steps.length - 1})` : ''}`, { direction: 'top', offset: [0, -14] });
           mk.on('click', () => {
             state.selectedJourneyStep = pin.steps[0].stepNo;
@@ -3578,11 +3578,11 @@
         : '';
       const jToggles = (jMinorBtn || jCtxBtn) ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${jMinorBtn}${jCtxBtn}</div>` : '';
       let sHtml = `<div class="section-hdr">Kronologisk livstidslinje</div>
-        <h3 style="font-family:var(--serif);margin:0 0 4px;font-size:19px;">${esc(p.name)}</h3>
-        <div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">${esc(lifespan(p) || 'Levnadsår okända')} · ${journey.mappedCount} kartlagda stopp${journey.steps.length > journey.mappedCount ? ` · ${journey.steps.length - journey.mappedCount} utan kartplats` : ''}</div>${jToggles}`;
+        <h3 style="font-family:var(--serif);margin:0 0 4px;font-size:1.1875rem;">${esc(p.name)}</h3>
+        <div style="font-size:0.75rem;color:var(--ink-soft);margin-bottom:10px;">${esc(lifespan(p) || 'Levnadsår okända')} · ${journey.mappedCount} kartlagda stopp${journey.steps.length > journey.mappedCount ? ` · ${journey.steps.length - journey.mappedCount} utan kartplats` : ''}</div>${jToggles}`;
 
       if (!journey.steps.length) {
-        sHtml += `<div style="font-size:13px;color:var(--ink-muted);">Inga strukturerade livshändelser registrerade ännu.</div>`;
+        sHtml += `<div style="font-size:0.8125rem;color:var(--ink-muted);">Inga strukturerade livshändelser registrerade ännu.</div>`;
       } else {
         sHtml += journey.steps.map(st => {
           const dStr = svDate(st.date) || (st.kind === 'RESI' ? 'Hemort (odaterad)' : 'Odaterad');
@@ -3697,7 +3697,7 @@
     // Render selected place side list
     if (state.selectedParish === '__USA__') {
       panel.innerHTML = placeSelectHtml + `<div class="section-hdr">Utvandrade till Amerika</div>
-        <h3 style="font-family:var(--serif);margin:0 0 12px;font-size:19px;">USA (${usaList.length})</h3>` +
+        <h3 style="font-family:var(--serif);margin:0 0 12px;font-size:1.1875rem;">USA (${usaList.length})</h3>` +
         usaList.map(p => relCard(p, p.deatPlac || p.birtPlac)).join('');
     } else {
       const sel = nonEmpty.find(b => b.key === state.selectedParish) || nonEmpty[0];
@@ -3705,8 +3705,8 @@
         const sorted = sel.people.slice().sort((a,b) => (a.birtYear || 9999) - (b.birtYear || 9999));
         const precBadge = sel.precision === 'exakt' ? 'Exakt plats' : (sel.precision === 'osaker' ? 'Ungefärlig plats' : 'Sockencentrum');
         panel.innerHTML = placeSelectHtml + `<div class="section-hdr">${esc(sel.region)} · ${precBadge}</div>
-          <h3 style="font-family:var(--serif);margin:0 0 4px;font-size:20px;">${esc(sel.key)}</h3>
-          <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;">${sorted.length} dokumenterade ${sorted.length === 1 ? 'släkting' : 'släktingar'}</div>` +
+          <h3 style="font-family:var(--serif);margin:0 0 4px;font-size:1.25rem;">${esc(sel.key)}</h3>
+          <div style="font-size:0.7813rem;color:var(--ink-soft);margin-bottom:14px;">${sorted.length} dokumenterade ${sorted.length === 1 ? 'släkting' : 'släktingar'}</div>` +
           sorted.map(p => relCard(p, p.occu || p.birtPlac)).join('');
       }
     }
@@ -3802,16 +3802,16 @@
 
     grid.innerHTML = filtered.length ? filtered.map(it => {
       const pChips = it.pids.slice(0, 4).filter(pid => indis[pid]).map(pid =>
-        `<span class="chip" data-pid="${esc(pid)}" style="font-size:11px;padding:2px 8px;">${esc(indis[pid].name)}</span>`
-      ).join('') + (it.pids.length > 4 ? `<span style="font-size:11px;color:var(--ink-muted);align-self:center;">+${it.pids.length - 4}</span>` : '');
+        `<span class="chip" data-pid="${esc(pid)}" style="font-size:0.6875rem;padding:2px 8px;">${esc(indis[pid].name)}</span>`
+      ).join('') + (it.pids.length > 4 ? `<span style="font-size:0.6875rem;color:var(--ink-muted);align-self:center;">+${it.pids.length - 4}</span>` : '');
       if (it.isReport) {
         const isMd = /\.md$/i.test(it.file) && Boolean(reportTexts[it.file]);
         return `<div class="gal-card">
           <div class="gal-thumb-wrap ${isMd ? 'js-open-report' : ''}" data-file="${esc(it.file)}" data-title="${esc(it.title)}" style="background:linear-gradient(135deg,#2E231D 0%,#463228 100%);cursor:pointer;">
             <span class="gal-badge">📄 Rapport</span>
             <div style="text-align:center;padding:18px;color:#F3E6DE;">
-              <div style="font-size:32px;margin-bottom:6px;">📄</div>
-              <div style="font-family:var(--serif);font-size:14px;font-weight:700;line-height:1.3;">${esc(it.title)}</div>
+              <div style="font-size:2rem;margin-bottom:6px;">📄</div>
+              <div style="font-family:var(--serif);font-size:0.875rem;font-weight:700;line-height:1.3;">${esc(it.title)}</div>
             </div>
           </div>
           <div class="gal-body">
@@ -3825,7 +3825,7 @@
         return `<div class="gal-card">
           <a href="${esc(it.file)}" target="_blank" rel="noopener" class="gal-thumb-wrap" style="text-decoration:none;background:linear-gradient(135deg,#262420 0%,#3B362E 100%);cursor:pointer;">
             <span class="gal-badge">📑 PDF</span>
-            <div style="text-align:center;padding:16px;color:#EDE6D8;"><div style="font-size:30px;">📑</div><div style="font-size:12px;margin-top:6px;">Öppna PDF ↗</div></div>
+            <div style="text-align:center;padding:16px;color:#EDE6D8;"><div style="font-size:1.875rem;">📑</div><div style="font-size:0.75rem;margin-top:6px;">Öppna PDF ↗</div></div>
           </a>
           <div class="gal-body">
             <div class="gal-title">${esc(it.title || it.file)}</div>
@@ -3991,10 +3991,10 @@
         <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.round(avg / 95 * 100))}%"></div></div>
         <div class="bar-val">${avg} år <span style="opacity:.7">(n=${arr.length})</span></div>
       </div>`;
-      centRows += `<div style="font-size:11px;color:var(--ink-muted);margin:-4px 0 8px 125px;">Median: ${med} år · Span: ${arr[0]}–${arr[arr.length - 1]} år</div>`;
+      centRows += `<div style="font-size:0.6875rem;color:var(--ink-muted);margin:-4px 0 8px 125px;">Median: ${med} år · Span: ${arr[0]}–${arr[arr.length - 1]} år</div>`;
     }
     if (!centRows) {
-      centRows = '<div style="font-size:12.5px;color:var(--ink-muted);padding:8px 0;">Inga avlidna anor med både födelse- och dödsår registrerade i dessa generationer ännu.</div>';
+      centRows = '<div style="font-size:0.7813rem;color:var(--ink-muted);padding:8px 0;">Inga avlidna anor med både födelse- och dödsår registrerade i dessa generationer ännu.</div>';
     }
 
     // Top first names (female & male)
@@ -4111,7 +4111,7 @@
           <div class="stat-card-body-wrap"><div class="stat-card-body">${bigFams.map(x => {
             const lbl = [x.h ? x.h.name : 'Okänd far', x.w ? x.w.name : 'Okänd mor'].join(' & ');
             const pid = x.h ? x.h.id : x.w.id;
-            return `<div class="stat-list-item" data-pid="${esc(pid)}"><span>${esc(lbl)}${x.span ? ` <span style="color:var(--ink-muted);font-size:11px;">(${esc(x.span)})</span>` : ''}</span><strong>${x.count} barn</strong></div>`;
+            return `<div class="stat-list-item" data-pid="${esc(pid)}"><span>${esc(lbl)}${x.span ? ` <span style="color:var(--ink-muted);font-size:0.6875rem;">(${esc(x.span)})</span>` : ''}</span><strong>${x.count} barn</strong></div>`;
           }).join('')}</div></div>
         </div>
       </div>
@@ -4354,17 +4354,47 @@
     if (state.selectedId && drawer.classList.contains('open')) openPerson(state.selectedId);
   }
 
-  filterTrigger.addEventListener('click', e => {
-    e.stopPropagation();
-    const open = !filterMenu.classList.contains('open');
+  const settingsTrigger = document.getElementById('settings-trigger');
+  const settingsMenu = document.getElementById('settings-menu');
+
+  function setFilterMenuOpen(open) {
     filterMenu.classList.toggle('open', open);
     filterMenu.setAttribute('aria-hidden', String(!open));
-  });
-  filterMenu.addEventListener('click', e => e.stopPropagation());
-  document.addEventListener('click', () => {
-    if (filterMenu.classList.contains('open')) {
+    filterTrigger.setAttribute('aria-expanded', String(open));
+    if (open && settingsMenu) setSettingsMenuOpen(false);
+  }
+  function setSettingsMenuOpen(open) {
+    if (!settingsMenu || !settingsTrigger) return;
+    settingsMenu.classList.toggle('open', open);
+    settingsMenu.setAttribute('aria-hidden', String(!open));
+    settingsTrigger.setAttribute('aria-expanded', String(open));
+    if (open) {
       filterMenu.classList.remove('open');
       filterMenu.setAttribute('aria-hidden', 'true');
+      filterTrigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  filterTrigger.addEventListener('click', e => {
+    e.stopPropagation();
+    setFilterMenuOpen(!filterMenu.classList.contains('open'));
+  });
+  filterMenu.addEventListener('click', e => e.stopPropagation());
+  if (settingsTrigger && settingsMenu) {
+    settingsTrigger.addEventListener('click', e => {
+      e.stopPropagation();
+      setSettingsMenuOpen(!settingsMenu.classList.contains('open'));
+    });
+    settingsMenu.addEventListener('click', e => e.stopPropagation());
+  }
+  document.addEventListener('click', () => {
+    if (filterMenu.classList.contains('open')) setFilterMenuOpen(false);
+    if (settingsMenu && settingsMenu.classList.contains('open')) setSettingsMenuOpen(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (settingsMenu && settingsMenu.classList.contains('open')) setSettingsMenuOpen(false);
+      if (filterMenu.classList.contains('open')) setFilterMenuOpen(false);
     }
   });
   fltAi.addEventListener('change', () => { state.showAiNew = fltAi.checked; applyFilters(); });
@@ -4388,20 +4418,33 @@
     state.highlightReports = false;
     applyFilters();
   });
-  // Theme (respects OS/browser prefers-color-scheme by default, optional manual toggle)
-  const themeBtn = document.getElementById('theme-toggle');
-  const themeIcon = document.getElementById('theme-icon');
+
+  // Settings: Theme (system / light / dark) + UI font size (sm / md / lg / xl)
   const mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const themeSegBtns = Array.from(document.querySelectorAll('#theme-seg [data-theme-pref]'));
+  const fontSizeSegBtns = Array.from(document.querySelectorAll('#font-size-seg [data-font-size-pref]'));
+  const fontSizeValEl = document.getElementById('font-size-val');
+  const FONT_SIZE_LABELS = { sm: '90 %', md: '100 %', lg: '115 %', xl: '130 %' };
+
   function getSavedTheme() {
-    try { return localStorage.getItem('slakttrad_theme'); } catch { return null; }
+    try {
+      const v = localStorage.getItem('slakttrad_theme');
+      return (v === 'light' || v === 'dark') ? v : null;
+    } catch { return null; }
   }
   function setSavedTheme(val) {
-    try { if (val) localStorage.setItem('slakttrad_theme', val); else localStorage.removeItem('slakttrad_theme'); } catch {}
+    try { if (val === 'light' || val === 'dark') localStorage.setItem('slakttrad_theme', val); else localStorage.removeItem('slakttrad_theme'); } catch {}
+  }
+  function syncThemeSeg(pref) {
+    themeSegBtns.forEach(btn => {
+      const active = btn.dataset.themePref === pref;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
   }
   function applyTheme(theme, rerender) {
     document.documentElement.dataset.theme = theme;
-    themeIcon.textContent = theme === 'dark' ? '☀️' : '🌙';
-    themeBtn.title = theme === 'dark' ? 'Byt till ljust läge (följer systemet som standard)' : 'Byt till mörkt läge (följer systemet som standard)';
+    syncThemeSeg(getSavedTheme() || 'system');
     if (rerender) {
       if (state.view === 'tree') renderTree(false);
       if (state.selectedId && drawer.classList.contains('open')) openPerson(state.selectedId);
@@ -4414,12 +4457,52 @@
       if (!getSavedTheme()) applyTheme(e.matches ? 'dark' : 'light', true);
     });
   }
-  themeBtn.addEventListener('click', () => {
-    const next = isDark() ? 'light' : 'dark';
-    const sys = mqDark && mqDark.matches ? 'dark' : 'light';
-    setSavedTheme(next === sys ? null : next);
-    applyTheme(next, true);
-  });
+  themeSegBtns.forEach(btn => btn.addEventListener('click', () => {
+    const pref = btn.dataset.themePref;
+    if (pref === 'system') {
+      setSavedTheme(null);
+      applyTheme(mqDark && mqDark.matches ? 'dark' : 'light', true);
+    } else if (pref === 'light' || pref === 'dark') {
+      setSavedTheme(pref);
+      applyTheme(pref, true);
+    }
+  }));
+
+  function getSavedFontSize() {
+    try {
+      const v = localStorage.getItem('slakttrad_font_size');
+      return FONT_SIZE_LABELS[v] ? v : 'md';
+    } catch { return 'md'; }
+  }
+  function setSavedFontSize(val) {
+    try { if (val && val !== 'md' && FONT_SIZE_LABELS[val]) localStorage.setItem('slakttrad_font_size', val); else localStorage.removeItem('slakttrad_font_size'); } catch {}
+  }
+  function applyFontSize(pref) {
+    const valid = FONT_SIZE_LABELS[pref] ? pref : 'md';
+    document.documentElement.dataset.fontSize = valid;
+    if (fontSizeValEl) fontSizeValEl.textContent = FONT_SIZE_LABELS[valid];
+    fontSizeSegBtns.forEach(btn => {
+      const active = btn.dataset.fontSizePref === valid;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+  applyFontSize(getSavedFontSize());
+  fontSizeSegBtns.forEach(btn => btn.addEventListener('click', () => {
+    const pref = btn.dataset.fontSizePref;
+    setSavedFontSize(pref);
+    applyFontSize(pref);
+  }));
+
+  const settingsResetBtn = document.getElementById('settings-reset');
+  if (settingsResetBtn) {
+    settingsResetBtn.addEventListener('click', () => {
+      setSavedTheme(null);
+      applyTheme(mqDark && mqDark.matches ? 'dark' : 'light', true);
+      setSavedFontSize('md');
+      applyFontSize('md');
+    });
+  }
 
   document.body.dataset.view = state.view;
   if (meta.title) document.title = meta.title;
