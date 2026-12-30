@@ -7,6 +7,14 @@
   launch.setAttribute("aria-haspopup", "dialog");
   launch.setAttribute("aria-controls", "chat-panel");
 
+  const backdrop = document.createElement("div");
+  backdrop.className = "chat-backdrop";
+  backdrop.id = "chat-backdrop";
+  backdrop.setAttribute("aria-hidden", "true");
+
+  const EXPAND_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>';
+  const COLLAPSE_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>';
+
   const panel = document.createElement("section");
   panel.className = "chat-panel";
   panel.id = "chat-panel";
@@ -15,7 +23,10 @@
   panel.innerHTML = [
     '<div class="chat-head">',
     '<h2 id="chat-title">Fråga arkivet</h2>',
-    '<button type="button" class="chat-close" id="chat-close" aria-label="Stäng">×</button>',
+    '<div class="chat-head-actions">',
+    '<button type="button" class="chat-action chat-expand" id="chat-expand" aria-label="Förstora chatten" aria-pressed="false" title="Förstora chatten">' + EXPAND_SVG + "</button>",
+    '<button type="button" class="chat-action chat-close" id="chat-close" aria-label="Stäng" title="Stäng (Esc)">×</button>',
+    "</div>",
     "</div>",
     '<div class="chat-log" id="chat-log" aria-live="polite"></div>',
     '<p class="chat-note">Svaren bygger bara på släktarkivet. Inget sparas.</p>',
@@ -26,12 +37,14 @@
   ].join("");
 
   document.body.appendChild(launch);
+  document.body.appendChild(backdrop);
   document.body.appendChild(panel);
 
   const log = panel.querySelector("#chat-log");
   const form = panel.querySelector("#chat-form");
   const input = panel.querySelector("#chat-input");
   const send = panel.querySelector("#chat-send");
+  const expandBtn = panel.querySelector("#chat-expand");
   const history = [];
 
   function addMessage(role, text, links) {
@@ -57,6 +70,7 @@
   }
 
   function openLinkedPerson(link) {
+    setExpanded(false);
     const app = window.SLAKTTRAD_APP;
     const slug = String(link.slug || "").replace(/^@|@$/g, "");
     if (app && typeof app.focusPerson === "function") app.focusPerson(slug);
@@ -71,16 +85,47 @@
     if (window.location.hash !== next) window.location.hash = next;
   }
 
+  function setExpanded(expanded) {
+    const next = Boolean(expanded) && panel.classList.contains("open");
+    panel.classList.toggle("expanded", next);
+    backdrop.classList.toggle("open", next);
+    backdrop.setAttribute("aria-hidden", next ? "false" : "true");
+    document.body.classList.toggle("chat-expanded", next);
+    expandBtn.setAttribute("aria-pressed", next ? "true" : "false");
+    expandBtn.setAttribute("aria-label", next ? "Återställ chattens storlek" : "Förstora chatten");
+    expandBtn.title = next ? "Återställ storlek (Esc)" : "Förstora chatten";
+    expandBtn.innerHTML = next ? COLLAPSE_SVG : EXPAND_SVG;
+    if (next) log.scrollTop = log.scrollHeight;
+  }
+
   function setOpen(open) {
     panel.classList.toggle("open", open);
     launch.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) input.focus();
+    if (!open) setExpanded(false);
+    else {
+      const expanded = panel.classList.contains("expanded");
+      backdrop.classList.toggle("open", expanded);
+      backdrop.setAttribute("aria-hidden", expanded ? "false" : "true");
+      document.body.classList.toggle("chat-expanded", expanded);
+      input.focus();
+    }
   }
 
   launch.addEventListener("click", () => setOpen(!panel.classList.contains("open")));
+  expandBtn.addEventListener("click", () => {
+    setExpanded(!panel.classList.contains("expanded"));
+    input.focus();
+  });
+  backdrop.addEventListener("click", () => setExpanded(false));
   panel.querySelector("#chat-close").addEventListener("click", () => setOpen(false));
+  // Escape layering: relies on script order in web/index.html (web/app.js loads before web/chat.js).
+  // Runs AFTER app.js document listener (lightbox / menus) and BEFORE app.js window listener
+  // (report modal / search / mobile Next Steps / drawer). Always check defaultPrevented and call preventDefault().
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && panel.classList.contains("open")) setOpen(false);
+    if (event.key !== "Escape" || event.defaultPrevented || !panel.classList.contains("open")) return;
+    event.preventDefault();
+    if (panel.classList.contains("expanded")) setExpanded(false);
+    else setOpen(false);
   });
 
   addMessage("bot", "Hej! Fråga om släkten eller hur sidan fungerar. Jag svarar bara utifrån det som står i arkivet.");

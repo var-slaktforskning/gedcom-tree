@@ -41,14 +41,13 @@
     </div>
   </div>
 
-  <!-- Top Right: Theme + Filter Menu -->
+  <!-- Top Right: Filter + Settings Menu -->
   <div class="top-right">
-    <button id="theme-toggle" class="pill search-trigger" style="padding:8px 11px;" title="Byt ljust / mörkt läge (följer systemets standard)">
-      <span id="theme-icon">🌙</span>
-    </button>
     <div class="filter-wrap">
-      <button id="filter-trigger" class="pill search-trigger" title="Filtrera och markera personer i vyn">
-        <span>⚙</span><span class="filter-lbl">Filter</span><span id="filter-count" class="filter-badge" style="display:none;"></span><span style="font-size:10px;color:var(--ink-muted);">▾</span>
+      <button id="filter-trigger" class="pill search-trigger" type="button" aria-expanded="false" aria-controls="filter-menu" title="Filtrera och markera personer i vyn">
+        <svg class="top-btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+        </svg><span class="filter-lbl">Filter</span><span id="filter-count" class="filter-badge" style="display:none;"></span><span class="top-btn-chev" aria-hidden="true">▾</span>
       </button>
       <div id="filter-menu" class="filter-menu" aria-hidden="true">
         <div class="fm-sec">Visa / dölj källager</div>
@@ -62,6 +61,28 @@
         <div class="fm-sec">Markera efter tagg</div>
         <div id="flt-tag-list"></div>
         <div class="fm-foot"><button type="button" id="flt-reset" class="fm-reset">Återställ standard</button></div>
+      </div>
+    </div>
+    <div class="settings-wrap">
+      <button id="settings-trigger" class="pill search-trigger" type="button" aria-expanded="false" aria-controls="settings-menu" aria-label="Inställningar" title="Inställningar (tema och textstorlek)">
+        <span aria-hidden="true">⚙</span><span class="settings-lbl">Inställningar</span><span class="top-btn-chev" aria-hidden="true">▾</span>
+      </button>
+      <div id="settings-menu" class="filter-menu settings-menu" role="dialog" aria-label="Inställningar" aria-hidden="true">
+        <div class="fm-sec">Tema</div>
+        <div class="seg-group" id="theme-seg" role="group" aria-label="Tema">
+          <button type="button" class="seg-btn" aria-pressed="true" data-theme-pref="system">System</button>
+          <button type="button" class="seg-btn" aria-pressed="false" data-theme-pref="light">☀️ Ljust</button>
+          <button type="button" class="seg-btn" aria-pressed="false" data-theme-pref="dark">🌙 Mörkt</button>
+        </div>
+        <div class="fm-sec settings-sec-row"><span>Textstorlek</span><span id="font-size-val" class="settings-val">100 %</span></div>
+        <div class="seg-group" id="font-size-seg" role="group" aria-label="Textstorlek">
+          <button type="button" class="seg-btn" aria-pressed="false" data-font-size-pref="sm" title="Liten (90 %)">Liten</button>
+          <button type="button" class="seg-btn" aria-pressed="true" data-font-size-pref="md" title="Normal (100 %)">Normal</button>
+          <button type="button" class="seg-btn" aria-pressed="false" data-font-size-pref="lg" title="Stor (115 %)">Stor</button>
+          <button type="button" class="seg-btn" aria-pressed="false" data-font-size-pref="xl" title="Extra stor (130 %)">Extra</button>
+        </div>
+        <p class="settings-hint">Gäller text i profiler, berättelser, rapporter, chatt och menyer. Trädet zoomas separat.</p>
+        <div class="fm-foot"><button type="button" id="settings-reset" class="fm-reset">Återställ standard</button></div>
       </div>
     </div>
   </div>
@@ -103,7 +124,7 @@
     <div id="places-overlay" class="places-overlay">
       <div class="places-ov-head">
         <div class="places-ov-top">
-          <h1 id="places-title" class="page-h1" style="font-size:18px;margin:0;">Släktens karta</h1>
+          <h1 id="places-title" class="page-h1" style="font-size:1.125rem;margin:0;">Släktens karta</h1>
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
             <button id="usa-chip" class="btn-sm" style="display:none;">🌎 USA</button>
             <button id="places-toggle" class="btn-sm" type="button" title="Fäll ihop / öppna listan">«</button>
@@ -113,7 +134,7 @@
       </div>
       <div class="places-ov-body">
         <div class="journey-bar">
-          <span style="font-size:12px;font-weight:600;color:var(--ink-soft);white-space:nowrap;">🗺 Livsresa:</span>
+          <span style="font-size:0.75rem;font-weight:600;color:var(--ink-soft);white-space:nowrap;">🗺 Livsresa:</span>
           <select id="journey-select" class="journey-select" title="Välj en person för att spåra livshändelser kronologiskt på kartan"></select>
           <button id="journey-profile-btn" class="btn-sm" style="display:none;">Visa profil</button>
           <button id="journey-clear-btn" class="btn-sm" style="display:none;">✕ Släktkarta</button>
@@ -205,8 +226,8 @@
           <h2 id="d-name" class="drawer-title"></h2>
           <div id="d-dates" class="drawer-dates"></div>
         </div>
-        <button id="d-copy-link" class="drawer-close" title="Kopiera direktlänk till denna person" style="font-size:14px;">🔗</button>
-        <button id="d-search" class="drawer-close" title="Sök person eller plats (Ctrl+K)" style="font-size:15px;">🔍</button>
+        <button id="d-copy-link" class="drawer-close" title="Kopiera direktlänk till denna person" style="font-size:0.875rem;">🔗</button>
+        <button id="d-search" class="drawer-close" title="Sök person eller plats (Ctrl+K)" style="font-size:0.9375rem;">🔍</button>
         <button id="d-close" class="drawer-close" title="Stäng">×</button>
       </div>
       <div class="drawer-actions" id="d-actions"></div>
@@ -226,7 +247,7 @@
     <div class="lb-topbar">
       <div class="lb-title" id="lb-title"></div>
       <div class="lb-ctrls">
-        <span id="lb-counter" style="font-size:12px;color:#BDB5A6;margin-right:4px;font-variant-numeric:tabular-nums;"></span>
+        <span id="lb-counter" style="font-size:0.75rem;color:#BDB5A6;margin-right:4px;font-variant-numeric:tabular-nums;"></span>
         <button id="lb-zoom-out" class="lb-btn" type="button" title="Zooma ut (−)">−</button>
         <button id="lb-zoom-reset" class="lb-btn" type="button" title="Återställ zoom (0)">100%</button>
         <button id="lb-zoom-in" class="lb-btn" type="button" title="Zooma in (+)">+</button>
@@ -260,7 +281,7 @@
         </div>
         <div class="rm-hdr-acts">
           <a id="rm-open-raw" class="btn-sm" href="#" target="_blank" rel="noopener">Öppna fil ↗</a>
-          <button id="rm-close" class="drawer-close" title="Stäng (Esc)" style="font-size:20px;">×</button>
+          <button id="rm-close" class="drawer-close" title="Stäng (Esc)" style="font-size:1.25rem;">×</button>
         </div>
       </div>
       <div class="rm-body"><article id="rm-content" class="rm-md"></article></div>
