@@ -47,10 +47,312 @@
   const expandBtn = panel.querySelector("#chat-expand");
   const history = [];
 
+  /* CHAT_MARKDOWN_START */
+  const MD_WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
+  const MD_HR_RE = /^(?:---+|\*\*\*+|___+)\s*$/;
+  const MD_FENCE_RE = /^```/;
+  const MD_HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*$/;
+  const MD_UL_RE = /^\s*[-*•]\s+(.+)$/;
+  const MD_OL_RE = /^\s*\d+[.)]\s+(.+)$/;
+  const MD_QUOTE_RE = /^>\s?(.*)$/;
+
+  function mdIsWordChar(ch) {
+    return Boolean(ch) && MD_WORD_CHAR_RE.test(ch);
+  }
+
+  function mdIsSpace(ch) {
+    return !ch || /\s/.test(ch);
+  }
+
+  function mdPushText(tokens, text) {
+    if (!text) return;
+    const prev = tokens[tokens.length - 1];
+    if (prev && prev.type === "text") prev.text += text;
+    else tokens.push({ type: "text", text });
+  }
+
+  function mdFindClosing(src, start, delim, requireWordBoundary) {
+    let idx = src.indexOf(delim, start);
+    while (idx !== -1) {
+      const before = src[idx - 1];
+      const after = src[idx + delim.length];
+      const validInner = before && !mdIsSpace(before);
+      const validBoundary = !requireWordBoundary || !mdIsWordChar(after);
+      if (validInner && validBoundary && before !== "\\") {
+        // Avoid matching "**" inside "***" when looking for single "*"
+        if (delim === "*" && (src[idx + 1] === "*" || before === "*")) {
+          idx = src.indexOf(delim, idx + 1);
+          continue;
+        }
+        return idx;
+      }
+      idx = src.indexOf(delim, idx + 1);
+    }
+    return -1;
+  }
+
+  function parseChatInline(input) {
+    const src = String(input || "");
+    const tokens = [];
+    let i = 0;
+
+    while (i < src.length) {
+      const ch = src[i];
+
+      // Backslash escapes for common markdown punctuation
+      if (ch === "\\" && i + 1 < src.length && "\\*_`~".includes(src[i + 1])) {
+        mdPushText(tokens, src[i + 1]);
+        i += 2;
+        continue;
+      }
+
+      // Inline code span (no nested formatting)
+      if (ch === "`") {
+        const end = src.indexOf("`", i + 1);
+        if (end !== -1 && end > i + 1) {
+          tokens.push({ type: "code", text: src.slice(i + 1, end) });
+          i = end + 1;
+          continue;
+        }
+      }
+
+      // Strikethrough ~~text~~
+      if (src.startsWith("~~", i) && !mdIsSpace(src[i + 2])) {
+        const end = mdFindClosing(src, i + 2, "~~", false);
+        if (end !== -1) {
+          tokens.push({ type: "del", children: parseChatInline(src.slice(i + 2, end)) });
+          i = end + 2;
+          continue;
+        }
+      }
+
+      // Bold + italic ***text***
+      if (src.startsWith("***", i) && !mdIsSpace(src[i + 3])) {
+        const end = mdFindClosing(src, i + 3, "***", false);
+        if (end !== -1) {
+          tokens.push({
+            type: "strong",
+            children: [{ type: "em", children: parseChatInline(src.slice(i + 3, end)) }],
+          });
+          i = end + 3;
+          continue;
+        }
+      }
+
+      // Bold **text** or __text__
+      if ((src.startsWith("**", i) || src.startsWith("__", i)) && !mdIsSpace(src[i + 2])) {
+        const delim = src.slice(i, i + 2);
+        const requireBoundary = delim === "__";
+        if (!requireBoundary || !mdIsWordChar(src[i - 1])) {
+          const end = mdFindClosing(src, i + 2, delim, requireBoundary);
+          if (end !== -1) {
+            tokens.push({ type: "strong", children: parseChatInline(src.slice(i + 2, end)) });
+            i = end + 2;
+            continue;
+          }
+        }
+      }
+
+      // Italic *text* or _text_
+      if ((ch === "*" || ch === "_") && !mdIsSpace(src[i + 1])) {
+        const requireBoundary = ch === "_";
+        const notDouble = src[i + 1] !== ch;
+        if (notDouble && (!requireBoundary || !mdIsWordChar(src[i - 1]))) {
+          const end = mdFindClosing(src, i + 1, ch, requireBoundary);
+          if (end !== -1) {
+            tokens.push({ type: "em", children: parseChatInline(src.slice(i + 1, end)) });
+            i = end + 1;
+            continue;
+          }
+        }
+      }
+
+      mdPushText(tokens, ch);
+      i += 1;
+    }
+
+    return tokens;
+  }
+
+  function parseChatMarkdown(input) {
+    const lines = String(input || "").replace(/\r\n?/g, "\n").split("\n");
+    const blocks = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      if (!line.trim()) {
+        i += 1;
+        continue;
+      }
+
+      // Fenced code block ```...```
+      if (MD_FENCE_RE.test(line.trim())) {
+        const codeLines = [];
+        i += 1;
+        while (i < lines.length && !MD_FENCE_RE.test(lines[i].trim())) {
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) i += 1;
+        blocks.push({ type: "codeblock", text: codeLines.join("\n") });
+        continue;
+      }
+
+      // Heading # .. ######
+      const heading = line.match(MD_HEADING_RE);
+      if (heading) {
+        blocks.push({ type: "heading", level: heading[1].length, children: parseChatInline(heading[2]) });
+        i += 1;
+        continue;
+      }
+
+      // Horizontal rule ---, ***, ___
+      if (MD_HR_RE.test(line.trim())) {
+        blocks.push({ type: "hr" });
+        i += 1;
+        continue;
+      }
+
+      // Blockquote > ...
+      if (MD_QUOTE_RE.test(line)) {
+        const quoteLines = [];
+        while (i < lines.length) {
+          const m = lines[i].match(MD_QUOTE_RE);
+          if (!m) break;
+          quoteLines.push(m[1]);
+          i += 1;
+        }
+        blocks.push({ type: "blockquote", blocks: parseChatMarkdown(quoteLines.join("\n")) });
+        continue;
+      }
+
+      // Unordered list (*, -, •)
+      if (!MD_HR_RE.test(line.trim()) && MD_UL_RE.test(line)) {
+        const items = [];
+        while (i < lines.length && !MD_HR_RE.test(lines[i].trim())) {
+          const m = lines[i].match(MD_UL_RE);
+          if (!m) break;
+          items.push(parseChatInline(m[1]));
+          i += 1;
+        }
+        blocks.push({ type: "ul", items });
+        continue;
+      }
+
+      // Ordered list (1. / 1))
+      if (MD_OL_RE.test(line)) {
+        const items = [];
+        while (i < lines.length) {
+          const m = lines[i].match(MD_OL_RE);
+          if (!m) break;
+          items.push(parseChatInline(m[1]));
+          i += 1;
+        }
+        blocks.push({ type: "ol", items });
+        continue;
+      }
+
+      // Paragraph (consecutive non-blank plain lines)
+      const paraLines = [];
+      while (i < lines.length) {
+        const cur = lines[i];
+        if (!cur.trim()) break;
+        if (
+          MD_FENCE_RE.test(cur.trim()) ||
+          MD_HEADING_RE.test(cur) ||
+          MD_HR_RE.test(cur.trim()) ||
+          MD_QUOTE_RE.test(cur) ||
+          MD_UL_RE.test(cur) ||
+          MD_OL_RE.test(cur)
+        ) {
+          break;
+        }
+        paraLines.push(parseChatInline(cur));
+        i += 1;
+      }
+      if (paraLines.length) {
+        blocks.push({ type: "p", lines: paraLines });
+      }
+    }
+
+    return blocks;
+  }
+
+  function appendChatInline(parent, tokens, doc) {
+    for (const tok of tokens) {
+      if (tok.type === "text") {
+        parent.appendChild(doc.createTextNode(tok.text));
+      } else if (tok.type === "code") {
+        const el = doc.createElement("code");
+        el.textContent = tok.text;
+        parent.appendChild(el);
+      } else if (tok.type === "strong" || tok.type === "em" || tok.type === "del") {
+        const el = doc.createElement(tok.type);
+        appendChatInline(el, tok.children, doc);
+        parent.appendChild(el);
+      }
+    }
+  }
+
+  function appendChatBlocks(parent, blocks, doc) {
+    for (const block of blocks) {
+      if (block.type === "p") {
+        const p = doc.createElement("p");
+        block.lines.forEach((lineTokens, idx) => {
+          if (idx > 0) p.appendChild(doc.createElement("br"));
+          appendChatInline(p, lineTokens, doc);
+        });
+        parent.appendChild(p);
+      } else if (block.type === "ul" || block.type === "ol") {
+        const list = doc.createElement(block.type);
+        for (const itemTokens of block.items) {
+          const li = doc.createElement("li");
+          appendChatInline(li, itemTokens, doc);
+          list.appendChild(li);
+        }
+        parent.appendChild(list);
+      } else if (block.type === "heading") {
+        const tag = block.level <= 2 ? "h3" : "h4";
+        const h = doc.createElement(tag);
+        appendChatInline(h, block.children, doc);
+        parent.appendChild(h);
+      } else if (block.type === "blockquote") {
+        const bq = doc.createElement("blockquote");
+        appendChatBlocks(bq, block.blocks, doc);
+        parent.appendChild(bq);
+      } else if (block.type === "codeblock") {
+        const pre = doc.createElement("pre");
+        const code = doc.createElement("code");
+        code.textContent = block.text;
+        pre.appendChild(code);
+        parent.appendChild(pre);
+      } else if (block.type === "hr") {
+        parent.appendChild(doc.createElement("hr"));
+      }
+    }
+  }
+
+  function renderChatMarkdown(text, doc) {
+    const targetDoc = doc || document;
+    const frag = targetDoc.createDocumentFragment();
+    appendChatBlocks(frag, parseChatMarkdown(text), targetDoc);
+    return frag;
+  }
+  /* CHAT_MARKDOWN_END */
+
   function addMessage(role, text, links) {
     const item = document.createElement("div");
     item.className = "chat-msg " + (role === "user" ? "user" : "bot");
-    item.textContent = text;
+    if (role === "user") {
+      item.textContent = text;
+    } else {
+      const body = document.createElement("div");
+      body.className = "chat-md";
+      body.appendChild(renderChatMarkdown(text, document));
+      item.appendChild(body);
+    }
     if (links && links.length) {
       const row = document.createElement("div");
       row.className = "chat-links";

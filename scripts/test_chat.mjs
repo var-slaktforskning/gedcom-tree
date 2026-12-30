@@ -3,6 +3,9 @@
 // Uses strictly fictional data (no real family names or records).
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { requireAccess } from "../worker/access.js";
 import { extractPersonIds, pickLinks, retrieveContext, tidyAnswer } from "../worker/chat.js";
 
@@ -393,5 +396,117 @@ assert.match(gpRes.context, /Nora Holm \[I1\]/, "Ska falla tillbaka på meta.def
 assert.match(gpRes.context, /Astrid Holm \[I4\].*Bagare/);
 assert.match(gpRes.context, /Bengt Ek \[I5\].*Urmakare/);
 assert.match(gpRes.context, /Clara Ek \[I6\].*Sömmerska/);
+
+// --- Safe Markdown parser & DOM renderer tests (web/chat.js) ---
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const chatJsSource = fs.readFileSync(path.join(__dirname, "..", "web", "chat.js"), "utf8");
+const mdMatch = chatJsSource.match(/\/\* CHAT_MARKDOWN_START \*\/([\s\S]*?)\/\* CHAT_MARKDOWN_END \*\//);
+assert.ok(mdMatch, "web/chat.js must contain CHAT_MARKDOWN_START/END markers");
+const { parseChatInline, parseChatMarkdown, renderChatMarkdown } = new Function(
+  `${mdMatch[1]}\nreturn { parseChatInline, parseChatMarkdown, renderChatMarkdown };`
+)();
+
+function makeMockDoc() {
+  function makeNode(tag) {
+    return {
+      tag,
+      children: [],
+      textContent: "",
+      appendChild(child) {
+        this.children.push(child);
+        return child;
+      },
+    };
+  }
+  return {
+    createDocumentFragment() { return makeNode("#fragment"); },
+    createElement(tag) { return makeNode(tag); },
+    createTextNode(text) { return { tag: "#text", text }; },
+  };
+}
+
+function serializeMock(node) {
+  if (node.tag === "#text") return node.text;
+  if (node.tag === "#fragment") return node.children.map(serializeMock).join("");
+  if (node.tag === "br" || node.tag === "hr") return `<${node.tag}>`;
+  if (node.children.length === 0) return `<${node.tag}>${node.textContent}</${node.tag}>`;
+  return `<${node.tag}>${node.children.map(serializeMock).join("")}</${node.tag}>`;
+}
+
+function collectTags(node, out = []) {
+  if (node.tag && node.tag !== "#fragment" && node.tag !== "#text") out.push(node.tag);
+  for (const child of node.children || []) collectTags(child, out);
+  return out;
+}
+
+const renderMd = (src) => {
+  const frag = renderChatMarkdown(src, makeMockDoc());
+  return { html: serializeMock(frag), tags: collectTags(frag) };
+};
+
+// LLM-style soldier bullet list (fictional names only)
+const listSample = [
+  "Ja, här är en lista:",
+  "",
+  "* **Test Persson** (1700–1760), Soldat.",
+  "* **Anna Svensdotter** (1725–1790), *Lantbrukare*.",
+  "- **Per Karlsson** (`I146`), Ryttare.",
+].join("\n");
+const listOut = renderMd(listSample);
+assert.equal(
+  listOut.html,
+  "<p>Ja, här är en lista:</p><ul><li><strong>Test Persson</strong> (1700–1760), Soldat.</li><li><strong>Anna Svensdotter</strong> (1725–1790), <em>Lantbrukare</em>.</li><li><strong>Per Karlsson</strong> (<code>I146</code>), Ryttare.</li></ul>"
+);
+
+// Ordered list, headings, blockquote, hr, fenced code, single-newline <br>
+const richMd = [
+  "## Rubrik",
+  "#### Underrubrik",
+  "Rad ett",
+  "Rad två",
+  "",
+  "1. Första",
+  "2. Andra",
+  "",
+  "> Citat **viktigt**",
+  "",
+  "---",
+  "",
+  "```",
+  "I146 <raw>",
+  "```",
+].join("\n");
+const richOut = renderMd(richMd);
+assert.equal(
+  richOut.html,
+  "<h3>Rubrik</h3><h4>Underrubrik</h4><p>Rad ett<br>Rad två</p><ol><li>Första</li><li>Andra</li></ol><blockquote><p>Citat <strong>viktigt</strong></p></blockquote><hr><pre><code>I146 <raw></code></pre>"
+);
+
+// Inline variants: bold, italic, bold+italic, strike, nested, escaped
+assert.equal(
+  renderMd("**fet** __också__ *kursiv* _också_ ***både*** ~~struken~~").html,
+  "<p><strong>fet</strong> <strong>också</strong> <em>kursiv</em> <em>också</em> <strong><em>både</em></strong> <del>struken</del></p>"
+);
+assert.equal(
+  renderMd("**fet *och kursiv* fet**").html,
+  "<p><strong>fet <em>och kursiv</em> fet</strong></p>"
+);
+assert.equal(
+  renderMd("\\*inte kursiv\\* \\`inte kod\\`").html,
+  "<p>*inte kursiv* `inte kod`</p>"
+);
+
+// Edge cases: math asterisks, snake_case, unclosed delimiter
+assert.equal(renderMd("2 * 3 * 4").html, "<p>2 * 3 * 4</p>");
+assert.equal(renderMd("foo_bar_baz och I_123").html, "<p>foo_bar_baz och I_123</p>");
+assert.equal(renderMd("**oavslutad fetstil").html, "<p>**oavslutad fetstil</p>");
+assert.ok(Array.isArray(parseChatInline("vanlig text")));
+assert.ok(Array.isArray(parseChatMarkdown("vanlig text")));
+
+// XSS safety: raw HTML tags must become inert text nodes, never real elements
+const xssOut = renderMd('<script>alert(1)</script> <img src=x onerror=alert(1)> **ok**');
+assert.ok(!xssOut.tags.includes("script"), "script tag must never be created");
+assert.ok(!xssOut.tags.includes("img"), "img tag must never be created");
+assert.ok(xssOut.tags.includes("strong"), "markdown bold still renders safely");
 
 console.log("Alla chatt- och Access-tester passerade.");
