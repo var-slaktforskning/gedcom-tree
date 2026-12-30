@@ -195,4 +195,203 @@ const noToken = await requireAccess(new Request("https://example.com/api/chat", 
 assert.equal(noToken.ok, false);
 assert.equal(noToken.response.status, 401);
 
+// New retrieval quality tests (strictly synthetic data)
+const richTree = {
+  schemaVersion: 1,
+  indis: {
+    "@I10@": {
+      id: "@I10@",
+      slug: "I10",
+      urlHash: "#person-I10",
+      name: "Susanna Testqvist",
+      birtYear: 1811,
+      birtPlac: "Småland",
+      famc: "",
+      fams: [],
+      notes: [],
+      tags: [],
+      events: [],
+    },
+    "@I11@": {
+      id: "@I11@",
+      slug: "I11",
+      urlHash: "#person-I11",
+      name: "Klas Utvandrare",
+      birtYear: 1880,
+      birtPlac: "Testby",
+      famc: "",
+      fams: [],
+      notes: ["For till Amerika 1905."],
+      tags: ["Emigrant"],
+      events: [{ kind: "EMIG", label: "Utvandring", date: "1905", plac: "USA" }],
+    },
+    "@I12@": {
+      id: "@I12@",
+      slug: "I12",
+      urlHash: "#person-I12",
+      name: "Oskar Fält",
+      birtYear: 1785,
+      deatYear: 1850,
+      birtPlac: "Åland",
+      occu: "Soldat",
+      famc: "",
+      fams: [],
+      notes: ["Fången på Åland 1809."],
+      tags: ["Soldat", "Krig"],
+      events: [{ kind: "EVEN", label: "Reträtt från Åland", date: "MAR 1809", plac: "Åland" }],
+    },
+    "@I13@": {
+      id: "@I13@",
+      slug: "I13",
+      urlHash: "#person-I13",
+      name: "Maja Mångsysslare",
+      birtYear: 1930,
+      occu: "Roll ett",
+      occus: [
+        { val: "Första långa yrkesbeskrivningen på ett fiktivt företag", date: "FROM 1950 TO 1955" },
+        { val: "Andra långa yrkesbeskrivningen på ett annat fiktivt företag", date: "FROM 1955 TO 1965" },
+        { val: "Tredje långa yrkesbeskrivningen på tredje fiktiva företaget", date: "FROM 1965 TO 1985" },
+        { val: "Slutjobb hos Testbolaget", date: "FROM 1985 TO 1995" },
+      ],
+      famc: "",
+      fams: [],
+      notes: [
+        "Kort första notis.",
+        "Detaljerad andra anteckning med det viktiga ordet fyrtornet i texten.",
+      ],
+      tags: [],
+      events: [],
+    },
+  },
+  fams: {
+    "@F10@": { id: "@F10@", husb: "@I11@", wife: "@I12@", chil: ["@C1@", "@C2@", "@C3@", "@C4@", "@C5@"] },
+  },
+  reportTexts: {
+    "rapporter/Testbrand_1822.md": "# Testbranden 1822\n\nUnder vintern 1822 brann ett torp i Testby ned. Ingen skadades allvarligt.",
+  },
+};
+
+// "USA" must match emigrant @I11@, NOT substring in "Susanna" (@I10@)
+const usa = retrieveContext("Vilka emigrerade till USA?", richTree);
+assert.equal(usa.grounded, true);
+assert.match(usa.context, /Klas Utvandrare/);
+assert.doesNotMatch(usa.context, /Susanna Testqvist/);
+
+// "Åland" must match @I12@, NOT substring in "Småland" (@I10@)
+const aland = retrieveContext("Vad hände på Åland 1809?", richTree);
+assert.match(aland.context, /Oskar Fält/);
+assert.doesNotMatch(aland.context, /Susanna Testqvist/);
+
+// Plural "soldater" matches tag "Soldat"
+const soldiers = retrieveContext("Vilka soldater finns i släkten?", richTree);
+assert.match(soldiers.context, /Soldater \(1 st\): Oskar Fält/);
+
+// Reports are searched even when keyword is only in reportTexts
+const brand = retrieveContext("Berätta om testbranden 1822", richTree);
+assert.equal(brand.grounded, true);
+assert.match(brand.context, /Testbranden 1822/);
+
+// Overview / oldest aggregates
+const stats = retrieveContext("Hur många personer finns i trädet?", richTree);
+assert.match(stats.context, /4 personer/);
+const oldest = retrieveContext("Vem är äldst i släkten?", richTree);
+assert.match(oldest.context, /Oskar Fält \(f\. 1785/);
+
+// Long occus[] and notes[1] are not cut off at 140/240 chars
+const maja = retrieveContext("Vilka jobb hade Maja Mångsysslare?", richTree);
+assert.match(maja.context, /Slutjobb hos Testbolaget/);
+assert.match(maja.context, /fyrtornet/);
+
+// Unrelated new question is not polluted by previous history turn
+const unpolluted = retrieveContext("Vilka soldater finns i släkten?", richTree, [
+  { role: "user", content: "Berätta om Maja Mångsysslare" },
+]);
+assert.match(unpolluted.context, /Oskar Fält/);
+assert.doesNotMatch(unpolluted.context, /Maja Mångsysslare/);
+
+// Home person ("jag") tests
+const homeFarfar = retrieveContext("Vem är min farfar?", tree, [], { homeId: "@I146@" });
+assert.equal(homeFarfar.grounded, true);
+assert.match(homeFarfar.context, /hem-person.*Erik Lindberg/i);
+assert.match(homeFarfar.context, /Farfar: Lars Eriksson/);
+
+const homeFar = retrieveContext("Berätta om min far", tree, [], { homeId: "@I146@" });
+assert.equal(homeFar.grounded, true);
+assert.match(homeFar.context, /Karl Lindberg \[I150\]/);
+
+const homePath = retrieveContext("Hur är jag släkt med Lars Eriksson?", tree, [], { homeId: "@I146@" });
+assert.match(homePath.context, /Släktband från Erik Lindberg \[I146\] till Lars Eriksson \[I200\]:/);
+
+const homeUnrelated = retrieveContext("Vad heter kungen av Mars?", tree, [], { homeId: "@I146@" });
+assert.equal(homeUnrelated.grounded, false, "Hem-person ensam ska inte göra orelaterade frågor grounded");
+assert.match(homeUnrelated.context, /Erik Lindberg/);
+
+const badHome = retrieveContext("Vad heter kungen av Mars?", tree, [], { homeId: "../../etc/passwd" });
+assert.equal(badHome.grounded, false);
+assert.doesNotMatch(badHome.context, /hem-person/i);
+
+// PR #14 review regression tests:
+// 1. Single query word "Anders" must NOT become a strong hit on "Anders Andersson"
+const dupAndersTree = {
+  schemaVersion: 1,
+  indis: {
+    "@I1@": { id: "@I1@", slug: "I1", urlHash: "#person-I1", name: "Anders Andersson", birtYear: 1810, famc: "", fams: [], notes: [], tags: [], events: [] },
+    "@I2@": { id: "@I2@", slug: "I2", urlHash: "#person-I2", name: "Anders Lind", birtYear: 1820, famc: "", fams: [], notes: [], tags: [], events: [] },
+  },
+  fams: {},
+};
+const andersHit = retrieveContext("Anders", dupAndersTree);
+assert.equal(andersHit.focus.length, 0, "Ett enda frågeord ska inte ge stark namnträff på Anders Andersson");
+
+// 2a. Real pronoun follow-up blends previous turn
+const followMaja = retrieveContext("Vad jobbade hon med?", richTree, [
+  { role: "user", content: "Berätta om Maja Mångsysslare" },
+]);
+assert.match(followMaja.context, /Maja Mångsysslare/);
+assert.match(followMaja.context, /Slutjobb hos Testbolaget/);
+
+// 2b. Unrelated question with "När" does NOT pull in Maja from previous turn
+const narSoldiers = retrieveContext("När levde soldaterna?", richTree, [
+  { role: "user", content: "Berätta om Maja Mångsysslare" },
+]);
+assert.match(narSoldiers.context, /Oskar Fält/);
+assert.doesNotMatch(narSoldiers.context, /Maja Mångsysslare/);
+
+// 2c. "Vem hade flest barn?" after Maja does NOT pull in Maja and returns Barnrikaste familjerna
+const mostChildren = retrieveContext("Vem hade flest barn?", richTree, [
+  { role: "user", content: "Berätta om Maja Mångsysslare" },
+]);
+assert.match(mostChildren.context, /Barnrikaste familjerna:/);
+assert.doesNotMatch(mostChildren.context, /Maja Mångsysslare/);
+
+// 3. Single-person question with "gammal" must NOT inject Längst livslängd or Arkivöversikt
+const oskarAge = retrieveContext("Hur gammal blev Oskar Fält?", richTree);
+assert.match(oskarAge.context, /Oskar Fält/);
+assert.doesNotMatch(oskarAge.context, /Längst livslängd:/);
+assert.doesNotMatch(oskarAge.context, /Arkivöversikt:/);
+
+// 5. farmor / morfar / mormor + meta.defaultHomeId fallback (neutral names without kinship words)
+const gpTree = {
+  schemaVersion: 1,
+  meta: { defaultHomeId: "@I1@" },
+  indis: {
+    "@I1@": { id: "@I1@", slug: "I1", urlHash: "#person-I1", name: "Nora Holm", famc: "@F1@", fams: [], notes: [], tags: [], events: [] },
+    "@I2@": { id: "@I2@", slug: "I2", urlHash: "#person-I2", name: "Per Holm", famc: "@F2@", fams: ["@F1@"], notes: [], tags: [], events: [] },
+    "@I3@": { id: "@I3@", slug: "I3", urlHash: "#person-I3", name: "Eva Ek", famc: "@F3@", fams: ["@F1@"], notes: [], tags: [], events: [] },
+    "@I4@": { id: "@I4@", slug: "I4", urlHash: "#person-I4", name: "Astrid Holm", famc: "", fams: ["@F2@"], occu: "Bagare", notes: [], tags: [], events: [] },
+    "@I5@": { id: "@I5@", slug: "I5", urlHash: "#person-I5", name: "Bengt Ek", famc: "", fams: ["@F3@"], occu: "Urmakare", notes: [], tags: [], events: [] },
+    "@I6@": { id: "@I6@", slug: "I6", urlHash: "#person-I6", name: "Clara Ek", famc: "", fams: ["@F3@"], occu: "Sömmerska", notes: [], tags: [], events: [] },
+  },
+  fams: {
+    "@F1@": { id: "@F1@", husb: "@I2@", wife: "@I3@", chil: ["@I1@"] },
+    "@F2@": { id: "@F2@", husb: "", wife: "@I4@", chil: ["@I2@"] },
+    "@F3@": { id: "@F3@", husb: "@I5@", wife: "@I6@", chil: ["@I3@"] },
+  },
+};
+const gpRes = retrieveContext("Berätta om min farmor, morfar och mormor", gpTree);
+assert.match(gpRes.context, /Nora Holm \[I1\]/, "Ska falla tillbaka på meta.defaultHomeId");
+assert.match(gpRes.context, /Astrid Holm \[I4\].*Bagare/);
+assert.match(gpRes.context, /Bengt Ek \[I5\].*Urmakare/);
+assert.match(gpRes.context, /Clara Ek \[I6\].*Sömmerska/);
+
 console.log("Alla chatt- och Access-tester passerade.");
