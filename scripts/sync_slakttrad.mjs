@@ -664,8 +664,27 @@ function buildTreeData(parsed, config) {
       const buriNode = rec.children.find(c => c.tag === 'BURI');
       const buriDate = buriNode ? childVal(buriNode, 'DATE') : '';
 
-      const occus = rec.children.filter(c => c.tag === 'OCCU').map(joinText).filter(Boolean);
-      const occu = occus.join('; ');
+      const occuItems = rec.children
+        .filter(c => c.tag === 'OCCU')
+        .map(n => {
+          const val = joinText(n).trim();
+          const date = childVal(n, 'DATE').trim();
+          const plac = childVal(n, 'PLAC').trim();
+          const note = childVal(n, 'NOTE').trim();
+          const primRaw = childVal(n, '_PRIMARY').trim().toUpperCase();
+          const primary = primRaw === 'Y' || primRaw === 'YES' || primRaw === '1' || primRaw === 'TRUE';
+          return val ? {
+            val,
+            ...(date ? { date } : {}),
+            ...(plac ? { plac } : {}),
+            ...(note ? { note } : {}),
+            ...(primary ? { primary: true } : {}),
+          } : null;
+        })
+        .filter(Boolean);
+      const occu = [...new Set(occuItems.map(o => o.val))].join('; ');
+      const titlNode = rec.children.find(c => c.tag === 'TITL');
+      const titl = titlNode ? joinText(titlNode).trim() : '';
 
       const resis = rec.children.filter(c => c.tag === 'RESI' && childVal(c, '_LEVEL').toLowerCase() !== 'context').map(n => childVal(n, 'PLAC') || joinText(n)).filter(Boolean);
       const resi = resis.join('; ');
@@ -809,6 +828,8 @@ function buildTreeData(parsed, config) {
         deatCaus,
         buriDate,
         occu,
+        ...(occuItems.length ? { occus: occuItems } : {}),
+        ...(titl ? { titl } : {}),
         resi,
         ...(events.length ? { events } : {}),
         famc,

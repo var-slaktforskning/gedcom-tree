@@ -478,6 +478,239 @@
     };
   }
   /* RESIDENCE_SUMMARY_END */
+  /* OCCUPATION_SUMMARY_START */
+  function splitTopLevelSemicolons(str) {
+    const out = [];
+    let cur = '';
+    let depth = 0;
+    for (const ch of String(str || '')) {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      if (ch === ';' && depth === 0) {
+        if (cur.trim()) out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+  function normOccuKey(val) {
+    return String(val || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+  function baseOccuKey(val) {
+    let s = normOccuKey(val)
+      .replace(/\s*\([^)]*\)/g, '')
+      .replace(/,\s*[^,]+$/, '')
+      .replace(/\s+(?:i|på|vid|under|hos)\s+.+$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (s === 'kyrkvärden') s = 'kyrkvärd';
+    return s;
+  }
+  function scoreOccupation(val) {
+    const words = normOccuKey(val).split(/[^a-zåäöé]+/).filter(Boolean);
+    if (words.some(w => /(?:soldat|livgrenadjär|grenadjär|fältjägare|korpral|sergeant|fanjunkare|officer|ryttare|dragon|båtsman|klarinettblåsare|regementsmusiker|nämndeman|kyrkvärd|kyrkoväktare|fjärdingsman|sexman|klockare|rusthållare|riksdagsman|ordförande|medgrundare|kassör|borgmästare|rådman)(?:n|en|na|nen)?$/.test(w))) return 40;
+    if (words.some(w => /(?:mästare|smed|snickare|skräddare|skomakare|tegelslagare|banvakt|banarbetare|rörmokare|eldare|sekreterare|assistent|perforatris|stansoperatris|skrivare|lärare|lärarinna|sjuksköterska|barnmorska|sömmerska|kokerska|kolare|mjölnare|sågare|timmerman|murare|målare|kusk|ingenjör)(?:n|en|na|nen)?$/.test(w))) return 30;
+    if (words.some(w => /(?:hemmansägare|skattebonde|frälsebonde|lantbonde|danneman|bonde|brukare|arrendator|rättare)(?:n|en|na|nen)?$/.test(w))) return 20;
+    if (words.some(w => /(?:torpare|arbetare|statare|hyttdräng|halldräng|biträde|broderi|försäljning|servering|hemmafru|fru)(?:n|en|na|t)?$/.test(w))) return 10;
+    return 0;
+  }
+  function occuPlaceLabel(it) {
+    if (!it || !it.plac) return '';
+    const shortPlac = compactPlace(it.plac);
+    if (!shortPlac) return '';
+    const firstSeg = shortPlac.split(',')[0].trim().toLowerCase();
+    if (firstSeg && String(it.val || '').toLowerCase().includes(firstSeg)) return '';
+    return shortPlac;
+  }
+  function computeKvSpanLayout(os, rs, hasMilAkt) {
+    const hasOccu = Boolean(os);
+    const hasResi = Boolean(rs);
+    const hasMil = Boolean(hasMilAkt);
+    let occuFull = hasOccu && os.moreCount > 0;
+    let milFull = false;
+    let resiFull = hasResi && rs.otherUniqueCount > 0;
+    const compactCount = (hasOccu && !occuFull ? 1 : 0) + (hasMil ? 1 : 0) + (hasResi && !resiFull ? 1 : 0);
+    if (compactCount === 1) {
+      if (hasOccu && !occuFull) occuFull = true;
+      else if (hasMil) milFull = true;
+      else if (hasResi && !resiFull) resiFull = true;
+    } else if (compactCount === 3) {
+      // Yrke + Soldatakt delar rad, Hemort får hel bredd (ingen ensam halv rad)
+      resiFull = true;
+    }
+    return { occuFull, milFull, resiFull };
+  }
+  function parseOccuDuration(dateStr, p, nowYear) {
+    const clean = String(dateStr || '').replace(/@#D[^@]+@/g, '').trim();
+    if (!clean) return { years: 0, start: null, end: null, dated: false };
+    const fm = clean.match(/^FROM\s+(.+?)(?:\s+TO\s+(.+))?$/i);
+    if (fm) {
+      const s = parseGedcomPoint(fm[1], false);
+      const e = fm[2] ? parseGedcomPoint(fm[2], true) : (p && p.deatYear ? p.deatYear : nowYear);
+      if (s != null && e != null && e >= s) {
+        return { years: Math.max(0.5, e - s), start: s, end: e, dated: true };
+      }
+      if (s != null) return { years: 0.5, start: s, end: s, dated: true };
+    }
+    const bm = clean.match(/^BET\s+(.+?)\s+AND\s+(.+)$/i);
+    if (bm) {
+      const s = parseGedcomPoint(bm[1], false);
+      const e = parseGedcomPoint(bm[2], true);
+      if (s != null && e != null && e >= s) return { years: Math.max(0.5, e - s), start: s, end: e, dated: true };
+    }
+    const tm = clean.match(/^TO\s+(.+)$/i);
+    if (tm) {
+      const e = parseGedcomPoint(tm[1], true);
+      if (e != null) return { years: 0.5, start: e, end: e, dated: true };
+    }
+    const s = parseGedcomPoint(clean, false);
+    if (s != null) return { years: 0.5, start: s, end: s, dated: true };
+    return { years: 0, start: null, end: null, dated: false };
+  }
+  function summarizeOccupations(p, formatDateFn, refYear) {
+    if (!p) return null;
+    const fmt = formatDateFn || (s => s || '');
+    const nowYear = typeof refYear === 'number' ? refYear : new Date().getFullYear();
+    const raw = [];
+    if (Array.isArray(p.occus) && p.occus.length) {
+      p.occus.forEach(o => {
+        const val = String(o && o.val || '').trim();
+        if (!val) return;
+        const date = String(o.date || '').trim();
+        const plac = String(o.plac || '').trim();
+        const note = String(o.note || '').trim();
+        const primary = Boolean(o.primary);
+        const parts = (!primary && val.includes(';')) ? splitTopLevelSemicolons(val) : [val];
+        parts.forEach(part => {
+          raw.push({ val: part, date, plac, note, primary: primary && parts.length === 1, idx: raw.length });
+        });
+      });
+    } else if (p.occu) {
+      splitTopLevelSemicolons(p.occu).forEach(part => {
+        raw.push({ val: part, date: '', plac: '', note: '', primary: false, idx: raw.length });
+      });
+    }
+    const titl = String(p.titl || '').trim();
+    if (!raw.length && !titl) return null;
+
+    // Enrich with duration & normalization keys
+    const enriched = raw.map(e => ({
+      ...e,
+      key: normOccuKey(e.val),
+      baseKey: baseOccuKey(e.val),
+      dur: parseOccuDuration(e.date, p, nowYear),
+      score: scoreOccupation(e.val),
+    }));
+
+    // Deduplicate exact matches (preferring primary / dated / richer note/plac)
+    const byExact = new Map();
+    for (const e of enriched) {
+      const exactKey = `${e.key}|${e.date.toLowerCase()}`;
+      const prev = byExact.get(exactKey);
+      if (!prev) {
+        byExact.set(exactKey, e);
+      } else {
+        const prevRank = (prev.primary ? 4 : 0) + (prev.dur.dated ? 2 : 0) + (prev.note ? 1 : 0) + (prev.plac ? 1 : 0);
+        const curRank = (e.primary ? 4 : 0) + (e.dur.dated ? 2 : 0) + (e.note ? 1 : 0) + (e.plac ? 1 : 0);
+        if (curRank > prevRank) byExact.set(exactKey, { ...e, primary: e.primary || prev.primary });
+        else if (e.primary && !prev.primary) prev.primary = true;
+      }
+    }
+    let deduped = Array.from(byExact.values());
+
+    // Drop redundant undated non-primary entries when a dated or primary entry shares the same base title
+    // (keeping entries that carry richer parenthetical/regimental/employer details beyond a bare primary summary).
+    const peersByBase = new Map();
+    for (const e of deduped) {
+      if (e.baseKey && (e.dur.dated || e.primary)) {
+        const list = peersByBase.get(e.baseKey) || [];
+        list.push(e);
+        peersByBase.set(e.baseKey, list);
+      }
+    }
+    deduped = deduped.filter(e => {
+      if (!e.baseKey || e.primary || e.dur.dated || e.note) return true;
+      const peers = peersByBase.get(e.baseKey);
+      if (!peers) return true;
+      if (peers.some(pr => pr.dur.dated)) return false;
+      const primPeer = peers.find(pr => pr.primary);
+      if (primPeer && e.key !== primPeer.key && e.val.length > primPeer.val.length + 3) return true;
+      return false;
+    });
+
+    // Determine primary occupation
+    const explicitPrimary = deduped.find(e => e.primary);
+    let primaryEntry = null;
+    let reason = 'score';
+    let isSummaryOnly = false;
+    if (explicitPrimary) {
+      primaryEntry = explicitPrimary;
+      reason = 'primary';
+      const isCleanSummary = !explicitPrimary.dur.dated && !explicitPrimary.plac && !explicitPrimary.note;
+      if (isCleanSummary && deduped.length > 1) isSummaryOnly = true;
+    } else if (titl) {
+      primaryEntry = { val: titl, date: '', plac: '', note: '', dur: { years: 0, start: null, end: null, dated: false }, score: 99, idx: -1 };
+      reason = 'titl';
+      isSummaryOnly = deduped.length > 0;
+    } else {
+      const longest = deduped.filter(e => e.dur.years >= 2).sort((a, b) => {
+        if (Math.abs(b.dur.years - a.dur.years) >= 0.05) return b.dur.years - a.dur.years;
+        if (b.score !== a.score) return b.score - a.score;
+        return a.idx - b.idx;
+      });
+      if (longest.length) {
+        primaryEntry = longest[0];
+        reason = 'duration';
+      } else {
+        const byScore = deduped.slice().sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          const ad = a.dur.dated ? 0 : 1;
+          const bd = b.dur.dated ? 0 : 1;
+          if (ad !== bd) return ad - bd;
+          return a.idx - b.idx;
+        });
+        primaryEntry = byScore[0];
+        reason = 'score';
+      }
+    }
+
+    // Build chronological expandable list
+    const listPool = isSummaryOnly
+      ? deduped.filter(e => e !== primaryEntry)
+      : deduped;
+    const chrono = listPool.slice().sort((a, b) => {
+      const ad = a.dur.start != null ? 0 : 1;
+      const bd = b.dur.start != null ? 0 : 1;
+      if (ad !== bd) return ad - bd;
+      if (a.dur.start != null && b.dur.start != null && a.dur.start !== b.dur.start) return a.dur.start - b.dur.start;
+      return a.idx - b.idx;
+    });
+    const items = chrono.map(e => ({
+      val: e.val,
+      date: e.date,
+      dateLabel: e.date ? fmt(e.date) : '',
+      plac: e.plac,
+      note: e.note,
+      isPrimary: !isSummaryOnly && e === primaryEntry,
+    }));
+    const moreCount = isSummaryOnly ? items.length : Math.max(0, items.length - 1);
+    const primaryPeriod = (!isSummaryOnly && primaryEntry.dur.dated && primaryEntry.date) ? fmt(primaryEntry.date) : '';
+
+    return {
+      primary: {
+        val: primaryEntry.val,
+        period: primaryPeriod,
+        reason,
+      },
+      items,
+      moreCount,
+      isSummaryOnly,
+    };
+  }
+  /* OCCUPATION_SUMMARY_END */
   /* ARCHIVE_NOTE_FMT_START */
   function formatArchiveNoteText(nt) {
     const trimmed = String(nt || '').trim();
@@ -2300,11 +2533,33 @@
     return out;
   }
 
-  function renderResiKv(p) {
-    const rs = summarizeResidences(p, svDate);
+  function renderOccuKv(os, spanFull) {
+    if (!os) return '';
+    const lbl = (os.moreCount > 0 && os.primary.reason === 'duration') ? 'Yrke / Titel · längst' : 'Yrke / Titel';
+    const periodHtml = (os.moreCount > 0 && os.primary.period)
+      ? ` <span class="kv-resi-period">(${esc(os.primary.period)})</span>`
+      : '';
+    let moreHtml = '';
+    if (os.moreCount > 0) {
+      const n = os.moreCount;
+      const closedTxt = os.isSummaryOnly
+        ? `+${n} ${n === 1 ? 'detaljerat yrke' : 'yrken & tjänster'}`
+        : `+${n} ${n === 1 ? 'annat yrke' : 'andra yrken'}`;
+      const rows = os.items.map(it => {
+        const dTxt = it.dateLabel ? esc(it.dateLabel) : 'Odaterad';
+        const star = it.isPrimary ? ' <span class="kv-resi-star" title="Huvudyrke">★</span>' : '';
+        const placLabel = occuPlaceLabel(it);
+        const placHtml = placLabel ? `<span class="kv-occu-plac"> · ${esc(placLabel)}</span>` : '';
+        const titleAttr = it.note ? ` title="${esc(it.note)}"` : '';
+        return `<li class="kv-resi-item${it.isPrimary ? ' is-primary' : ''}"${titleAttr}><span class="kv-resi-date">${dTxt}</span><span class="kv-resi-place">${esc(it.val)}${placHtml}${star}</span></li>`;
+      }).join('');
+      moreHtml = `<details class="kv-resi-details"><summary class="kv-resi-toggle"><span class="kv-resi-txt-closed">${closedTxt}</span><span class="kv-resi-txt-open">Dölj yrken</span><span class="kv-resi-chev" aria-hidden="true">▾</span></summary><ul class="kv-resi-list">${rows}</ul></details>`;
+    }
+    return `<div${spanFull ? ' class="kv-full"' : ''}><div class="kv-label">${lbl}</div><div class="kv-val kv-resi-primary">${esc(os.primary.val)}${periodHtml}</div>${moreHtml}</div>`;
+  }
+
+  function renderResiKv(rs, spanFull) {
     if (!rs) return '';
-    const hasSiblings = (p.occu ? 1 : 0) + (p.milAkt ? 1 : 0);
-    const spanFull = rs.otherUniqueCount > 0 || hasSiblings !== 1;
     const lbl = rs.otherUniqueCount > 0 && rs.primary.totalYears >= 1 ? 'Hemort · längst bebodd' : 'Hemort';
     const periodHtml = rs.otherUniqueCount > 0 && rs.primary.period
       ? ` <span class="kv-resi-period">(${esc(rs.primary.period)})</span>`
@@ -2334,12 +2589,15 @@
       if (p.origin === 'ext_lead') {
         html += `<div class="lead-banner"><strong>? Overifierad ledtråd (annan forskare):</strong> Denna person och släktkoppling kommer från en extern släktforskningsdatabas och är <em>inte</em> verifierad i Riksarkivets primärkällor ännu. Du kan när som helst dölja alla ledtrådar via <strong>⚙ Filter</strong> uppe till höger.</div>`;
       }
+      const occuSum = summarizeOccupations(p, svDate);
+      const resiSum = summarizeResidences(p, svDate);
+      const kvLayout = computeKvSpanLayout(occuSum, resiSum, Boolean(p.milAkt));
       html += `<div class="kv-grid">
         <div><div class="kv-label">Född</div><div class="kv-val">${esc(svDate(p.birtDate) || 'Okänt')}${p.birtPlac ? '<br><span style="font-weight:400;color:var(--ink-soft)">' + esc(p.birtPlac) + '</span>' : ''}</div></div>
         <div><div class="kv-label">Död</div><div class="kv-val">${esc(svDate(p.deatDate) || (p.birtYear && p.birtYear > 1930 ? '—' : 'Okänt'))}${p.deatPlac ? '<br><span style="font-weight:400;color:var(--ink-soft)">' + esc(p.deatPlac) + '</span>' : ''}</div></div>
-        ${p.occu ? `<div><div class="kv-label">Yrke / Titel</div><div class="kv-val">${esc(p.occu)}</div></div>` : ''}
-        ${p.milAkt ? `<div><div class="kv-label">Soldatakt (Centrala Soldatreg.)</div><div class="kv-val"><code>${esc(p.milAkt)}</code></div></div>` : ''}
-        ${renderResiKv(p)}
+        ${renderOccuKv(occuSum, kvLayout.occuFull)}
+        ${p.milAkt ? `<div${kvLayout.milFull ? ' class="kv-full"' : ''}><div class="kv-label">Soldatakt (Centrala Soldatreg.)</div><div class="kv-val"><code>${esc(p.milAkt)}</code></div></div>` : ''}
+        ${renderResiKv(resiSum, kvLayout.resiFull)}
         ${p.deatCaus ? `<div style="grid-column:1/-1"><div class="kv-label">Dödsorsak</div><div class="kv-val">${esc(p.deatCaus)}</div></div>` : ''}
       </div>`;
       if (p.reports && p.reports.length) {

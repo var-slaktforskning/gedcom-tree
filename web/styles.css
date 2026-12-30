@@ -706,6 +706,7 @@
   .kv-resi-place { color: var(--ink-soft); overflow-wrap: anywhere; }
   .kv-resi-item.is-primary .kv-resi-place { color: var(--ink); font-weight: 600; }
   .kv-resi-star { color: var(--accent); font-size: 0.6875rem; margin-left: 2px; }
+  .kv-occu-plac { color: var(--ink-muted); font-weight: 400; }
   .story-prose {
     font-family: var(--serif); font-size: 0.9063rem; line-height: 1.68;
     color: #2A2824; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
