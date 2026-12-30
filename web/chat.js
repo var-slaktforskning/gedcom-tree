@@ -76,6 +76,16 @@
     return String(ws || "").replace(/\t/g, "  ").length;
   }
 
+  function mdIsNonListBlock(line) {
+    const trimmed = line.trim();
+    return (
+      MD_FENCE_RE.test(trimmed) ||
+      MD_HEADING_RE.test(trimmed) ||
+      MD_HR_RE.test(trimmed) ||
+      MD_QUOTE_RE.test(trimmed)
+    );
+  }
+
   function mdMatchListLine(line) {
     if (MD_HR_RE.test(line.trim())) return null;
     const ul = line.match(MD_UL_RE);
@@ -228,13 +238,7 @@
             }
             if (!nextList) {
               const nextIndent = mdIndent(lines[k].match(MD_LEAD_WS_RE)[0]);
-              if (
-                nextIndent > baseIndent &&
-                !MD_FENCE_RE.test(lines[k].trim()) &&
-                !MD_HEADING_RE.test(lines[k]) &&
-                !MD_HR_RE.test(lines[k].trim()) &&
-                !MD_QUOTE_RE.test(lines[k])
-              ) {
+              if (nextIndent > baseIndent && !mdIsNonListBlock(lines[k])) {
                 i = k;
                 continue;
               }
@@ -252,12 +256,7 @@
             i = nested.nextIdx;
             continue;
           }
-          if (
-            !MD_FENCE_RE.test(cur.trim()) &&
-            !MD_HEADING_RE.test(cur) &&
-            !MD_HR_RE.test(cur.trim()) &&
-            !MD_QUOTE_RE.test(cur)
-          ) {
+          if (!mdIsNonListBlock(cur)) {
             item.lines.push(parseChatInline(cur.trim()));
             i += 1;
             continue;
@@ -298,7 +297,7 @@
       }
 
       // Heading # .. ######
-      const heading = line.match(MD_HEADING_RE);
+      const heading = line.trimStart().match(MD_HEADING_RE);
       if (heading) {
         blocks.push({ type: "heading", level: heading[1].length, children: parseChatInline(heading[2]) });
         i += 1;
@@ -313,10 +312,10 @@
       }
 
       // Blockquote > ...
-      if (MD_QUOTE_RE.test(line)) {
+      if (MD_QUOTE_RE.test(line.trimStart())) {
         const quoteLines = [];
         while (i < lines.length) {
-          const m = lines[i].match(MD_QUOTE_RE);
+          const m = lines[i].trimStart().match(MD_QUOTE_RE);
           if (!m) break;
           quoteLines.push(m[1]);
           i += 1;
@@ -341,10 +340,7 @@
         if (!cur.trim()) break;
         const nextList = mdMatchListLine(cur);
         if (
-          MD_FENCE_RE.test(cur.trim()) ||
-          MD_HEADING_RE.test(cur) ||
-          MD_HR_RE.test(cur.trim()) ||
-          MD_QUOTE_RE.test(cur) ||
+          mdIsNonListBlock(cur) ||
           (nextList && (nextList.type === "ul" || nextList.start === 1))
         ) {
           break;

@@ -580,4 +580,10 @@ assert.equal(renderMd("* * *").html, "<hr>");
 assert.equal(renderMd("- - -").html, "<hr>");
 assert.equal(renderMd("_ _ _").html, "<hr>");
 
+// PR #16 round 3 review item: indented heading & quote end the list and render as heading/blockquote
+assert.equal(renderMd("- a\n\n  ## rubrik").html, "<ul><li>a</li></ul><h3>rubrik</h3>");
+assert.equal(renderMd("- a\n\n  > citat").html, "<ul><li>a</li></ul><blockquote><p>citat</p></blockquote>");
+assert.equal(renderMd("- a\n  ## rubrik").html, "<ul><li>a</li></ul><h3>rubrik</h3>");
+assert.equal(renderMd("- a\n  > citat").html, "<ul><li>a</li></ul><blockquote><p>citat</p></blockquote>");
+
 console.log("Alla chatt- och Access-tester passerade.");
