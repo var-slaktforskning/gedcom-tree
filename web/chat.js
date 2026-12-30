@@ -49,7 +49,7 @@
 
   /* CHAT_MARKDOWN_START */
   const MD_WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
-  const MD_HR_RE = /^(?:---+|\*\*\*+|___+)\s*$/;
+  const MD_HR_RE = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
   const MD_FENCE_RE = /^```/;
   const MD_HEADING_RE = /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/;
   const MD_UL_RE = /^([ \t]*)[-*•]\s+(.+)$/;
@@ -226,6 +226,19 @@
               i = k;
               break;
             }
+            if (!nextList) {
+              const nextIndent = mdIndent(lines[k].match(MD_LEAD_WS_RE)[0]);
+              if (
+                nextIndent > baseIndent &&
+                !MD_FENCE_RE.test(lines[k].trim()) &&
+                !MD_HEADING_RE.test(lines[k]) &&
+                !MD_HR_RE.test(lines[k].trim()) &&
+                !MD_QUOTE_RE.test(lines[k])
+              ) {
+                i = k;
+                continue;
+              }
+            }
           }
           return { block: { type: listType, start: startNum, items }, nextIdx: i };
         }
@@ -326,16 +339,17 @@
       while (i < lines.length) {
         const cur = lines[i];
         if (!cur.trim()) break;
+        const nextList = mdMatchListLine(cur);
         if (
           MD_FENCE_RE.test(cur.trim()) ||
           MD_HEADING_RE.test(cur) ||
           MD_HR_RE.test(cur.trim()) ||
           MD_QUOTE_RE.test(cur) ||
-          mdMatchListLine(cur)
+          (nextList && (nextList.type === "ul" || nextList.start === 1))
         ) {
           break;
         }
-        paraLines.push(parseChatInline(cur));
+        paraLines.push(parseChatInline(cur.trim()));
         i += 1;
       }
       if (paraLines.length) {

@@ -558,4 +558,26 @@ assert.equal(renderMd("\\- inte punkt").html, "<p>- inte punkt</p>");
 assert.equal(renderMd("\\> inte citat").html, "<p>> inte citat</p>");
 assert.equal(renderMd("\\\\*kursiv*").html, "<p>\\<em>kursiv</em></p>");
 
+// PR #16 round 2 review items:
+// 1. Only ordered list starting at 1 may interrupt a paragraph (years at line start stay in paragraph)
+assert.equal(
+  renderMd("Han föddes i Testby och flyttade\n1850. Sedan gifte han sig").html,
+  "<p>Han föddes i Testby och flyttade<br>1850. Sedan gifte han sig</p>"
+);
+assert.equal(
+  renderMd("Text före lista\n1. Första punkten").html,
+  "<p>Text före lista</p><ol><li>Första punkten</li></ol>"
+);
+
+// 2. Indented continuation paragraph after blank line stays inside the list item
+assert.equal(
+  renderMd("- a\n\n  stycke i punkt\n- b").html,
+  "<ul><li>a<br>stycke i punkt</li><li>b</li></ul>"
+);
+
+// 3. Spaced horizontal rules
+assert.equal(renderMd("* * *").html, "<hr>");
+assert.equal(renderMd("- - -").html, "<hr>");
+assert.equal(renderMd("_ _ _").html, "<hr>");
+
 console.log("Alla chatt- och Access-tester passerade.");
