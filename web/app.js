@@ -4786,6 +4786,7 @@
   applyUrlHash(true);
   window.SLAKTTRAD_APP = {
     getData: () => TREE_DATA,
+    getHomeId: () => state.homeId,
     openPerson: (id) => { const pid = resolvePersonIdFromSlug(id); if (pid) openPerson(pid); },
     focusPerson: (id) => { const pid = resolvePersonIdFromSlug(id); if (pid) focusPersonFromSearch(pid); }
   };

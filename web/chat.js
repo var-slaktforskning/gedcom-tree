@@ -139,11 +139,13 @@
     input.value = "";
     send.disabled = true;
     try {
+      const app = window.SLAKTTRAD_APP;
+      const homeId = app && typeof app.getHomeId === "function" ? app.getHomeId() : "";
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ question, history: history.slice(0, -1) }),
+        body: JSON.stringify({ question, history: history.slice(0, -1), homeId }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
