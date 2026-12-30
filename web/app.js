@@ -816,12 +816,6 @@
       syncNextStepsVisibility();
     }
   });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && nextStepsOpen && window.innerWidth <= 1080) {
-      nextStepsOpen = false;
-      syncNextStepsVisibility();
-    }
-  });
 
   // Render Radial Fan Chart
   const svg = document.getElementById('tree-canvas');
@@ -2878,9 +2872,11 @@
     }
   });
   window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && e.defaultPrevented) return;
     if (lbModal.classList.contains('open')) {
       const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement && document.activeElement.tagName) || '');
       if (e.key === 'Escape') {
+        e.preventDefault();
         if (lbState.editingIdx !== null) { closeTagEditor(); return; }
         if (lbState.tagMode) {
           lbState.tagMode = false;
@@ -2905,9 +2901,11 @@
       e.preventDefault(); openSearch(); return;
     }
     if (e.key === 'Escape') {
-      if (reportModal.classList.contains('open')) { closeReportModal(); return; }
-      if (searchWrap.classList.contains('open')) { closeSearch(true); return; }
-      closeDrawer();
+      if (e.defaultPrevented) return;
+      if (reportModal.classList.contains('open')) { closeReportModal(); e.preventDefault(); return; }
+      if (searchWrap.classList.contains('open')) { closeSearch(true); e.preventDefault(); return; }
+      if (nextStepsOpen && window.innerWidth <= 1080) { nextStepsOpen = false; syncNextStepsVisibility(); e.preventDefault(); return; }
+      if (drawer.classList.contains('open')) { closeDrawer(); e.preventDefault(); }
     }
   });
 
@@ -4392,10 +4390,21 @@
     if (settingsMenu && settingsMenu.classList.contains('open')) setSettingsMenuOpen(false);
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      if (settingsMenu && settingsMenu.classList.contains('open')) setSettingsMenuOpen(false);
-      if (filterMenu.classList.contains('open')) setFilterMenuOpen(false);
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (lbModal.classList.contains('open')) {
+      e.preventDefault();
+      if (lbState.editingIdx !== null) { closeTagEditor(); return; }
+      if (lbState.tagMode) {
+        lbState.tagMode = false;
+        renderLbTagOverlay();
+        renderLbSide();
+        return;
+      }
+      closeLightbox();
+      return;
     }
+    if (settingsMenu && settingsMenu.classList.contains('open')) { setSettingsMenuOpen(false); e.preventDefault(); return; }
+    if (filterMenu.classList.contains('open')) { setFilterMenuOpen(false); e.preventDefault(); }
   });
   fltAi.addEventListener('change', () => { state.showAiNew = fltAi.checked; applyFilters(); });
   fltHlAi.addEventListener('change', () => { state.highlightAiNew = fltHlAi.checked; applyFilters(); });
@@ -4439,7 +4448,7 @@
     themeSegBtns.forEach(btn => {
       const active = btn.dataset.themePref === pref;
       btn.classList.toggle('active', active);
-      btn.setAttribute('aria-checked', String(active));
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
   function applyTheme(theme, rerender) {
@@ -4484,7 +4493,7 @@
     fontSizeSegBtns.forEach(btn => {
       const active = btn.dataset.fontSizePref === valid;
       btn.classList.toggle('active', active);
-      btn.setAttribute('aria-checked', String(active));
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
   applyFontSize(getSavedFontSize());

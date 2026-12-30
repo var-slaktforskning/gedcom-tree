@@ -69,17 +69,17 @@
       </button>
       <div id="settings-menu" class="filter-menu settings-menu" role="dialog" aria-label="Inställningar" aria-hidden="true">
         <div class="fm-sec">Tema</div>
-        <div class="seg-group" id="theme-seg" role="radiogroup" aria-label="Tema">
-          <button type="button" class="seg-btn" role="radio" aria-checked="true" data-theme-pref="system">System</button>
-          <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-pref="light">☀️ Ljust</button>
-          <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-pref="dark">🌙 Mörkt</button>
+        <div class="seg-group" id="theme-seg" role="group" aria-label="Tema">
+          <button type="button" class="seg-btn" aria-pressed="true" data-theme-pref="system">System</button>
+          <button type="button" class="seg-btn" aria-pressed="false" data-theme-pref="light">☀️ Ljust</button>
+          <button type="button" class="seg-btn" aria-pressed="false" data-theme-pref="dark">🌙 Mörkt</button>
         </div>
         <div class="fm-sec settings-sec-row"><span>Textstorlek</span><span id="font-size-val" class="settings-val">100 %</span></div>
-        <div class="seg-group" id="font-size-seg" role="radiogroup" aria-label="Textstorlek">
-          <button type="button" class="seg-btn" role="radio" aria-checked="false" data-font-size-pref="sm" title="Liten (90 %)">Liten</button>
-          <button type="button" class="seg-btn" role="radio" aria-checked="true" data-font-size-pref="md" title="Normal (100 %)">Normal</button>
-          <button type="button" class="seg-btn" role="radio" aria-checked="false" data-font-size-pref="lg" title="Stor (115 %)">Stor</button>
-          <button type="button" class="seg-btn" role="radio" aria-checked="false" data-font-size-pref="xl" title="Extra stor (130 %)">Extra</button>
+        <div class="seg-group" id="font-size-seg" role="group" aria-label="Textstorlek">
+          <button type="button" class="seg-btn" aria-pressed="false" data-font-size-pref="sm" title="Liten (90 %)">Liten</button>
+          <button type="button" class="seg-btn" aria-pressed="true" data-font-size-pref="md" title="Normal (100 %)">Normal</button>
+          <button type="button" class="seg-btn" aria-pressed="false" data-font-size-pref="lg" title="Stor (115 %)">Stor</button>
+          <button type="button" class="seg-btn" aria-pressed="false" data-font-size-pref="xl" title="Extra stor (130 %)">Extra</button>
         </div>
         <p class="settings-hint">Gäller text i profiler, berättelser, rapporter, chatt och menyer. Trädet zoomas separat.</p>
         <div class="fm-foot"><button type="button" id="settings-reset" class="fm-reset">Återställ standard</button></div>

@@ -119,7 +119,8 @@
   backdrop.addEventListener("click", () => setExpanded(false));
   panel.querySelector("#chat-close").addEventListener("click", () => setOpen(false));
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !panel.classList.contains("open")) return;
+    if (event.key !== "Escape" || event.defaultPrevented || !panel.classList.contains("open")) return;
+    event.preventDefault();
     if (panel.classList.contains("expanded")) setExpanded(false);
     else setOpen(false);
   });

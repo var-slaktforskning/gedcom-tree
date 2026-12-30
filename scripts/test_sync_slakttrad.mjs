@@ -699,6 +699,21 @@ try {
     assert.match(chatJs, /id="chat-expand"/);
     assert.match(chatJs, /chat-backdrop/);
     assert.match(chatCss, /\.chat-panel\.expanded\b/);
+
+    // Escape handlers must coordinate via preventDefault / defaultPrevented
+    assert.match(chatJs, /event\.defaultPrevented/);
+    assert.match(chatJs, /event\.preventDefault\(\)/);
+    const appJs = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
+    assert.match(appJs, /document\.addEventListener\('keydown', e => \{\s*if \(e\.key !== 'Escape' \|\| e\.defaultPrevented\) return;/);
+    assert.match(appJs, /window\.addEventListener\('keydown', e => \{\s*if \(e\.key === 'Escape' && e\.defaultPrevented\) return;/);
+    assert.match(appJs, /closeDrawer\(\); e\.preventDefault\(\);/);
+
+    // Toggle button groups use aria-pressed instead of unimplemented radiogroup roving tabindex
+    assert.match(indexHtml, /id="theme-seg" role="group"/);
+    assert.match(indexHtml, /id="font-size-seg" role="group"/);
+    assert.match(indexHtml, /aria-pressed=/);
+    assert.doesNotMatch(indexHtml, /role="radiogroup"|role="radio"|aria-checked=/);
+    assert.doesNotMatch(appJs, /setAttribute\('aria-checked'/);
   });
 
   console.log(`\nAlla ${passed} regressionstester passerade!`);
