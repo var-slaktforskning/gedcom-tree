@@ -73,7 +73,6 @@ const STOP = new Set([
 
 const FOLLOWUP_WORDS = new Set([
   "han", "hon", "hen", "hans", "hennes", "honom", "henne", "dem", "deras", "denne", "denna",
-  "farfar", "farmor", "morfar", "mormor", "foraldrar", "syskon", "barn", "partner", "make", "maka", "fru",
 ]);
 
 const KINSHIP_WORDS = new Set([
