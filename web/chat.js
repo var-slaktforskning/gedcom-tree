@@ -118,6 +118,9 @@
   });
   backdrop.addEventListener("click", () => setExpanded(false));
   panel.querySelector("#chat-close").addEventListener("click", () => setOpen(false));
+  // Escape layering: relies on script order in web/index.html (web/app.js loads before web/chat.js).
+  // Runs AFTER app.js document listener (lightbox / menus) and BEFORE app.js window listener
+  // (report modal / search / mobile Next Steps / drawer). Always check defaultPrevented and call preventDefault().
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || !panel.classList.contains("open")) return;
     event.preventDefault();

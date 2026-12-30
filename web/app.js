@@ -2871,22 +2871,14 @@
       closeSearch(true);
     }
   });
+  // Escape layering (depends on script order in web/index.html: app.js before chat.js):
+  //   1. app.js document listener: lightbox → open menu (Settings/Filter)
+  //   2. chat.js document listener: expanded chat → open chat
+  //   3. this window listener (runs last): report modal → search → mobile Next Steps → drawer
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && e.defaultPrevented) return;
     if (lbModal.classList.contains('open')) {
       const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement && document.activeElement.tagName) || '');
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (lbState.editingIdx !== null) { closeTagEditor(); return; }
-        if (lbState.tagMode) {
-          lbState.tagMode = false;
-          renderLbTagOverlay();
-          renderLbSide();
-          return;
-        }
-        closeLightbox();
-        return;
-      }
       if (inField) return;
       if (e.key === 'ArrowLeft') { e.preventDefault(); stepLightbox(-1); return; }
       if (e.key === 'ArrowRight') { e.preventDefault(); stepLightbox(1); return; }
@@ -4389,6 +4381,10 @@
     if (filterMenu.classList.contains('open')) setFilterMenuOpen(false);
     if (settingsMenu && settingsMenu.classList.contains('open')) setSettingsMenuOpen(false);
   });
+  // Escape layering: runs on document BEFORE web/chat.js (script order in web/index.html)
+  // and BEFORE the window listener above. Full order:
+  //   lightbox → open menu (Settings/Filter) → expanded chat → open chat
+  //   → report modal → search → mobile Next Steps → drawer.
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     if (lbModal.classList.contains('open')) {
