@@ -714,12 +714,18 @@
   /* ARCHIVE_NOTE_FMT_START */
   function isHiddenProfileNote(nt) {
     const s = String(nt || '').trim();
-    return /^\[(NEGATIV SÖKNING|AI-STÄDNING|LÖST\b|ERSATT\b)/i.test(s);
+    return /^\[(NEGATIV SÖKNING|AI-STÄDNING|LÖST|ERSATT)(?=[\s\]\/–:-])/i.test(s);
   }
   function isArchiveNote(nt) {
     const s = String(nt || '').trim();
-    return /^\[(NY FORSKNING|AI-KOMPLETTERING|AI-RÄTTELSE|AI-VERIFIERING|AI-FORSKNING|OVERIFIERAD LEDTRÅD|LEDTRÅD|BORTKOPPLAD|EJ VERIFIERAD|SOLDATAKT LEVERERAD|SOLDATREGISTERSÖKNING|GMR-KONTROLL|KÄLLKONTROLL|KÄLLKRITIK|KÄLLKOMPLETTERING|UPPFÖLJNING|VERIFIERAD|HOLGER-KÄLLA)/i.test(s)
+    return /^\[(NY FORSKNING|AI-KOMPLETTERING|AI-RÄTTELSE|AI-VERIFIERING|AI-FORSKNING|OVERIFIERAD LEDTRÅD|LEDTRÅD|BORTKOPPLAD|EJ VERIFIERAD|SOLDATAKT LEVERERAD|SOLDATREGISTERSÖKNING|GMR-KONTROLL|KÄLLKONTROLL|KÄLLKRITIK|KÄLLKOMPLETTERING|UPPFÖLJNING|VERIFIERAD|HOLGER-KÄLLA)(?=[\s\]\/–:-])/i.test(s)
       || /^Källurklipp(\s*&\s*tolkningstabell)?\s*:/i.test(s);
+  }
+  function searchableNotesOf(p) {
+    return ((p && p.notes) || []).filter(nt => !isHiddenProfileNote(nt));
+  }
+  function storyNotesOf(p) {
+    return searchableNotesOf(p).filter(nt => !isArchiveNote(nt));
   }
   function formatArchiveNoteText(nt) {
     const trimmed = String(nt || '').trim();
@@ -2619,7 +2625,7 @@
         html += `<div style="font-size:0.75rem;color:var(--ink-soft);margin-bottom:12px;">Alternativa namn: <strong>${esc(p.alt.join(', '))}</strong></div>`;
       }
       html += renderHistoricalStrip(p);
-      const visibleNotes = (p.notes || []).filter(nt => !isHiddenProfileNote(nt));
+      const visibleNotes = searchableNotesOf(p);
       if (visibleNotes.length) {
         const linkify = s => esc(s)
           .replace(/(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">$1 ↗</a>')
@@ -3046,7 +3052,8 @@
         continue;
       }
       const cleanId = p.id.replace(/@/g, '').toLowerCase();
-      const hay = [p.id, cleanId, p.name, p.nick || '', (p.alt || []).join(' '), p.birtPlac, p.deatPlac, p.resi, p.occu, (p.tags || []).join(' '), p.milAkt || '', (p.reports || []).map(r => r.title + ' ' + r.file).join(' '), (p.notes || []).join(' ')].join(' ').toLowerCase();
+      const visibleNotes = searchableNotesOf(p);
+      const hay = [p.id, cleanId, p.name, p.nick || '', (p.alt || []).join(' '), p.birtPlac, p.deatPlac, p.resi, p.occu, (p.tags || []).join(' '), p.milAkt || '', (p.reports || []).map(r => r.title + ' ' + r.file).join(' '), visibleNotes.join(' ')].join(' ').toLowerCase();
       if (!term || hay.includes(term)) {
         let score = 0;
         if (term && (p.id.toLowerCase() === term || cleanId === term)) score += 60;
@@ -3054,7 +3061,7 @@
         if (term && (p.tags || []).some(t => t.toLowerCase().includes(term))) score += 12;
         if (term && (p.milAkt || '').toLowerCase().includes(term)) score += 15;
         if (p.origin === 'ai_new') score += 3;
-        if ((p.notes || []).join('').length > 200) score += 2;
+        if (visibleNotes.join('').length > 200) score += 2;
         matches.push({ p, score });
       }
     }
@@ -3203,7 +3210,7 @@
     if (state.tlFilter === 'stories') {
       for (const p of Object.values(indis)) {
         if (!isVisible(p)) continue;
-        const longNote = (p.notes || []).find(n => n.length >= 160);
+        const longNote = storyNotesOf(p).find(n => n.length >= 160);
         if (!longNote || !p.birtYear) continue;
         const snippet = longNote.replace(/\s+/g, ' ').slice(0, 240) + (longNote.length > 240 ? '…' : '');
         items.push({
