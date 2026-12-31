@@ -934,6 +934,67 @@ try {
     assert.deepEqual(computeKvSpanLayout(oneOccu, manyResi, true), { occuFull: false, milFull: false, resiFull: true });
   });
 
+  test('CONC och CONT på exakt föräldernivå + 1 godkänns, även flera i följd', () => {
+    const f = writeGed('valid_continuations.ged', [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Test /Person/',
+      '1 NOTE Första',
+      '2 CONC del',
+      '2 CONT',
+      '2 CONT Andra',
+      '1 BIRT',
+      '2 NOTE Födelse',
+      '3 CONC ort',
+      '3 CONT Mer',
+      '0 @N1@ NOTE Delad anteckning',
+      '1 CONC fortsättning',
+      '1 CONT Nästa stycke',
+      '0 TRLR',
+    ]);
+    const original = fs.readFileSync(f);
+    const r = runCheck(f);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(fs.readFileSync(f), original);
+  });
+
+  test('CONC och CONT på fel nivå ger fil, rad, post och faktisk/förväntad nivå', () => {
+    const body = [
+      '0 @I1@ INDI',
+      '1 NAME Test /Person/',
+      '1 NOTE Första',
+      '3 CONC del',
+      '3 CONT Andra',
+      '2 CONT Tredje',
+      '1 BIRT',
+      '2 NOTE Födelse',
+      '2 CONT För låg',
+    ];
+    const f = writeGed('bad_continuations.ged', [...HEAD, ...body, '0 TRLR']);
+    const r = runCheck(f);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    const first = HEAD.length + 4;
+    assert.ok(r.stderr.includes('bad_continuations.ged:' + first + ' @I1@: CONC har nivå 3, förväntad nivå 2'), r.stderr);
+    assert.ok(r.stderr.includes('bad_continuations.ged:' + (first + 1) + ' @I1@: CONT har nivå 3, förväntad nivå 2'), r.stderr);
+    assert.ok(!r.stderr.includes('bad_continuations.ged:' + (first + 2) + ' '), r.stderr);
+    assert.ok(r.stderr.includes('bad_continuations.ged:' + (first + 5) + ' @I1@: CONT har nivå 2, förväntad nivå 3'), r.stderr);
+  });
+
+  test('Felaktig fortsättningsnivå i post utan ID och utan föregående rad stoppas', () => {
+    const f = writeGed('bad_header_continuation.ged', [
+      '1 CONT Innan något',
+      '0 HEAD',
+      '2 CONC fel',
+      '0 @I1@ INDI',
+      '1 NAME Test /Person/',
+      '0 TRLR',
+    ]);
+    const r = runCheck(f);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stderr.includes('bad_header_continuation.ged:1: CONT har nivå 1, men saknar föregående rad'), r.stderr);
+    assert.ok(r.stderr.includes('bad_header_continuation.ged:3: CONC har nivå 2, förväntad nivå 1'), r.stderr);
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
