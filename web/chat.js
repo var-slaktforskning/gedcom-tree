@@ -587,7 +587,11 @@
         signal: controller ? controller.signal : undefined,
         body: JSON.stringify({ question, history: history.slice(0, -1), homeId }),
       });
-      const data = await response.json().catch(() => ({}));
+      const data = await response.json().catch((error) => {
+        if (timedOut) throw error;
+        return {};
+      });
+      if (timedOut) throw new Error("Chat request timed out");
       if (!response.ok) {
         history.pop();
         if (response.status === 404 || response.status === 405 || response.status === 501) {
@@ -604,12 +608,16 @@
       history.push({ role: "assistant", content: answer });
     } catch {
       history.pop();
-      showRetry(timedOut ? "Svaret dröjde för länge. Försök igen." : "Frågehjälpen kunde inte nås just nu.", question);
+      if (!timedOut && window.location.protocol === "file:") {
+        addMessage("bot", "Frågehjälpen fungerar på den inloggade webbsidan. Lokalt kan trädet läsas som vanligt.");
+      } else {
+        showRetry(timedOut ? "Svaret dröjde för länge. Försök igen." : "Frågehjälpen kunde inte nås just nu.", question);
+      }
     } finally {
       if (timer) clearTimeout(timer);
       busy = false;
       send.disabled = false;
-      input.focus();
+      if (panel.classList.contains("open")) input.focus();
     }
   }
 
