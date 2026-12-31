@@ -337,3 +337,10 @@
     display: none;
   }
 }
+
+/* Chattstandard: startfrågor och försök igen */
+.chat-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+.chat-chips[hidden] { display: none; }
+.chat-chip, .chat-retry { border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; padding: 4px 10px; font: inherit; font-size: 0.9em; cursor: pointer; }
+.chat-retry { display: block; margin-top: 6px; }
+.chat-chip:focus-visible, .chat-retry:focus-visible, .chat-launch:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
