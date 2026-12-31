@@ -101,6 +101,7 @@
   :root[data-theme="dark"] .badge-tag-bruk { background: #36281A; color: #E8C094; border-color: #785534; }
   :root[data-theme="dark"] .badge-tag-story { background: #21301E; color: #A8D49E; border-color: #46693E; }
   :root[data-theme="dark"] .badge-tag-brad { background: #2B282E; color: #D8CBE3; border-color: #665B70; }
+  :root[data-theme="dark"] .badge-tag-brott { background: #222B33; color: #B6C7D6; border-color: #4B5E6F; }
   :root[data-theme="dark"] .badge-report { background: #3A221B; color: #F2A894; border-color: #7D4535; }
   :root[data-theme="dark"] .report-card { background: #241D1A; border-color: #4D362D; color: var(--ink); }
   :root[data-theme="dark"] .report-card:hover { background: #2E2420; border-color: #C96B52; }
@@ -496,6 +497,7 @@
   .badge-tag-bruk { background: #F6ECE1; color: #6B421B; border: 1px solid #DFC4A6; }
   .badge-tag-story { background: #EAF2E7; color: #2F5227; border: 1px solid #BDD4B6; }
   .badge-tag-brad { background: #EFECEF; color: #4A3F52; border: 1px solid #C8BECF; }
+  .badge-tag-brott { background: #E8EDF1; color: #2B3945; border: 1px solid #B8C5D0; }
   .badge-report { background: #FBECE7; color: #8C2F18; border: 1px solid #E5B4A5; }
   .report-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
   .report-card {
