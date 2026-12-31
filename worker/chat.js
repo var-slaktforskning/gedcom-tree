@@ -201,6 +201,12 @@ const CATEGORY_DEFS = [
     triggers: ["brad", "olycka", "olyckor", "brand", "branden", "stugbrand", "stugbranden", "drunkna", "drunknade"],
     matchPerson: (p) => (p.tags || []).includes("Bråd död"),
   },
+  {
+    tag: "Brott & straff",
+    label: "Brott & straff",
+    triggers: ["brott", "brottsling", "brottslingar", "brottmal", "straff", "straffad", "domd", "domdes", "domstol", "dombok", "haradsratt", "hovratt", "tinget", "fangelse", "tukthus", "stold", "boter", "kyrkoplikt", "horsbrott"],
+    matchPerson: (p) => (p.tags || []).includes("Brott & straff"),
+  },
 ];
 
 function fold(value) {

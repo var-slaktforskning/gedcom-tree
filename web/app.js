@@ -191,6 +191,7 @@
     'Bruk & hantverk':   { icon: '⚒', cls: 'badge-tag-bruk',       col: '#7D4F22', colDk: '#D49A60', fill: '#F3E3D1', fillDk: '#382819', pfill: '#FAF2E8', pfillDk: '#2E2115', txt: '#5E3916', txtDk: '#E8C094', key: 'bruk' },
     'Levnadsberättelse': { icon: '✎', cls: 'badge-tag-story',      col: '#38632E', colDk: '#89BF7D', fill: '#DFEDD9', fillDk: '#20331D', pfill: '#F1F7EE', pfillDk: '#1B2B18', txt: '#284A20', txtDk: '#A8D49E', key: 'levnadsberattelse' },
     'Bråd död':          { icon: '†', cls: 'badge-tag-brad',      col: '#594A63', colDk: '#B6A2C4', fill: '#E9E3EC', fillDk: '#2D2733', pfill: '#F5F2F7', pfillDk: '#25202A', txt: '#41354A', txtDk: '#D8CBE3', key: 'brad' },
+    'Brott & straff':    { icon: '§', cls: 'badge-tag-brott',     col: '#3D4F5F', colDk: '#93AEC4', fill: '#DCE4EB', fillDk: '#222C36', pfill: '#EEF2F6', pfillDk: '#1D252E', txt: '#2B3945', txtDk: '#B6C7D6', key: 'brott' },
   };
   function tagMeta(t) {
     return TAG_META[t] || { icon: '#', cls: 'badge-orig', col: '#3B5249', colDk: '#6BB896', fill: '#DCECE4', fillDk: '#1B3329', pfill: '#EFF7F3', pfillDk: '#182C24', txt: '#234236', txtDk: '#9BD4B8', key: t.toLowerCase() };
@@ -3009,6 +3010,7 @@
     if (t === 'utvandrare' || t === 'emigranter') return 'Emigrant';
     if (t === 'hantverk') return 'Bruk & hantverk';
     if (t === 'brad dod' || t === 'braddod' || t === 'olycka' || t === 'onaturlig') return 'Bråd död';
+    if (t === 'brott' || t === 'straff' || t === 'brottsling' || t === 'brottslingar' || t === 'brottmal' || t === 'domd') return 'Brott & straff';
     for (const tag of allTagNames) {
       if (term.startsWith('@') || term.startsWith('#')) {
         if (norm(tag) === t || tagMeta(tag).key === t) return tag;
