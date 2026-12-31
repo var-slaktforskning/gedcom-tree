@@ -586,4 +586,44 @@ assert.equal(renderMd("- a\n\n  > citat").html, "<ul><li>a</li></ul><blockquote>
 assert.equal(renderMd("- a\n  ## rubrik").html, "<ul><li>a</li></ul><h3>rubrik</h3>");
 assert.equal(renderMd("- a\n  > citat").html, "<ul><li>a</li></ul><blockquote><p>citat</p></blockquote>");
 
+// Brott & straff category tests (strictly synthetic data, keeps richTree at 4 people)
+const crimeTree = {
+  schemaVersion: 1,
+  indis: {
+    "@I50@": {
+      id: "@I50@",
+      slug: "I50",
+      urlHash: "#person-I50",
+      name: "Stina Testman",
+      birtYear: 1760,
+      birtPlac: "Testby",
+      famc: "",
+      fams: [],
+      notes: [],
+      tags: ["Brott & straff"],
+      events: [{ kind: "EVEN", label: "Dömd vid häradsrätten", date: "1788", plac: "Testby" }],
+    },
+    "@I51@": {
+      id: "@I51@",
+      slug: "I51",
+      urlHash: "#person-I51",
+      name: "Nils Granne",
+      birtYear: 1765,
+      birtPlac: "Testby",
+      famc: "",
+      fams: [],
+      notes: [],
+      tags: [],
+      events: [],
+    },
+  },
+  fams: {},
+};
+const crimeByBrott = retrieveContext("Vilka i släkten dömdes för brott?", crimeTree);
+assert.match(crimeByBrott.context, /Brott & straff \(1 st\): Stina Testman/);
+const crimeByStraff = retrieveContext("Finns det någon som fick straff?", crimeTree);
+assert.match(crimeByStraff.context, /Brott & straff \(1 st\): Stina Testman/);
+const colloquialDom = retrieveContext("Var bodde dom i Testby?", crimeTree);
+assert.doesNotMatch(colloquialDom.context, /Brott & straff \(/);
+
 console.log("Alla chatt- och Access-tester passerade.");

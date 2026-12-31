@@ -3010,6 +3010,7 @@
     if (t === 'utvandrare' || t === 'emigranter') return 'Emigrant';
     if (t === 'hantverk') return 'Bruk & hantverk';
     if (t === 'brad dod' || t === 'braddod' || t === 'olycka' || t === 'onaturlig') return 'Bråd död';
+    if (t === 'brott' || t === 'straff' || t === 'brottsling' || t === 'brottslingar' || t === 'brottmal' || t === 'domd') return 'Brott & straff';
     for (const tag of allTagNames) {
       if (term.startsWith('@') || term.startsWith('#')) {
         if (norm(tag) === t || tagMeta(tag).key === t) return tag;
