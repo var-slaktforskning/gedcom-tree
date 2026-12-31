@@ -374,6 +374,12 @@ function parseGedcom(rawBytes) {
 
   const records = [];
   const stack = [];
+  const relFile = path.relative(DATA_ROOT, ACTIVE_GED_PATH);
+  const fileLabel = (!relFile || relFile === '..' || relFile.startsWith('..' + path.sep) || path.isAbsolute(relFile))
+    ? path.basename(ACTIVE_GED_PATH)
+    : relFile.split(path.sep).join('/');
+  let recordId = '';
+  let continuedLine = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -393,6 +399,22 @@ function parseGedcom(rawBytes) {
     const tag = m[3];
     const val = m[4] !== undefined ? m[4] : '';
     const node = { level, xref, tag, val, lineNo, children: [] };
+
+    if (level === 0) recordId = xref;
+    // Consecutive CONC/CONT lines all continue the nearest preceding non-continuation line.
+    // Check before attaching nodes, because a misplaced continuation can still attach
+    // to an existing ancestor in the structural parser below.
+    if (tag === 'CONC' || tag === 'CONT') {
+      const where = fileLabel + ':' + lineNo + (recordId ? ' ' + recordId : '');
+      if (!continuedLine) {
+        errors.push(where + ': ' + tag + ' har nivå ' + level + ', men saknar föregående rad att fortsätta (ingen förväntad nivå).');
+      } else if (level !== continuedLine.level + 1) {
+        errors.push(where + ': ' + tag + ' har nivå ' + level + ', förväntad nivå ' + (continuedLine.level + 1)
+          + ' (fortsätter ' + continuedLine.tag + ' på nivå ' + continuedLine.level + ', rad ' + continuedLine.lineNo + ').');
+      }
+    } else {
+      continuedLine = { level, tag, lineNo };
+    }
 
     if (level === 0) {
       records.push(node);
