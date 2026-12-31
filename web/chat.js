@@ -28,7 +28,8 @@
     '<button type="button" class="chat-action chat-close" id="chat-close" aria-label="Stäng" title="Stäng (Esc)">×</button>',
     "</div>",
     "</div>",
-    '<div class="chat-log" id="chat-log" aria-live="polite"></div>',
+    '<div class="chat-log" id="chat-log" role="log" aria-live="polite"></div>',
+    '<div class="chat-chips" id="chat-chips" aria-label="Förslag på frågor"></div>',
     '<p class="chat-note">Svaren bygger bara på släktarkivet. Inget sparas.</p>',
     '<form class="chat-form" id="chat-form">',
     '<input id="chat-input" type="text" maxlength="400" autocomplete="off" placeholder="Skriv din fråga…" />',
@@ -454,6 +455,7 @@
     }
     log.appendChild(item);
     log.scrollTop = log.scrollHeight;
+    return item;
   }
 
   function openLinkedPerson(link) {
@@ -488,8 +490,10 @@
   function setOpen(open) {
     panel.classList.toggle("open", open);
     launch.setAttribute("aria-expanded", open ? "true" : "false");
-    if (!open) setExpanded(false);
-    else {
+    if (!open) {
+      setExpanded(false);
+      launch.focus();
+    } else {
       const expanded = panel.classList.contains("expanded");
       backdrop.classList.toggle("open", expanded);
       backdrop.setAttribute("aria-hidden", expanded ? "false" : "true");
@@ -508,6 +512,21 @@
   // Escape layering: relies on script order in web/index.html (web/app.js loads before web/chat.js).
   // Runs AFTER app.js document listener (lightbox / menus) and BEFORE app.js window listener
   // (report modal / search / mobile Next Steps / drawer). Always check defaultPrevented and call preventDefault().
+  panel.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(panel.querySelectorAll("button, input, a[href], select, textarea")).filter((el) => !el.disabled && el.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || !panel.classList.contains("open")) return;
     event.preventDefault();
@@ -517,14 +536,47 @@
 
   addMessage("bot", "Hej! Fråga om släkten eller hur sidan fungerar. Jag svarar bara utifrån det som står i arkivet.");
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const question = input.value.replace(/\s+/g, " ").trim();
-    if (!question) return;
-    addMessage("user", question);
-    history.push({ role: "user", content: question });
+  const chips = panel.querySelector("#chat-chips");
+  for (const starter of ["Hur söker jag en person?", "Hur öppnar jag en personsida?", "Vad kan jag fråga om?"]) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chat-chip";
+    chip.textContent = starter;
+    chip.addEventListener("click", () => ask(starter));
+    chips.appendChild(chip);
+  }
+
+  function showRetry(message, question) {
+    const item = addMessage("bot", message);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chat-retry";
+    button.textContent = "Försök igen";
+    button.addEventListener("click", () => {
+      item.remove();
+      ask(question, true);
+    });
+    item.appendChild(button);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  let busy = false;
+  async function ask(question, retry) {
+    question = String(question || "").replace(/\s+/g, " ").trim();
+    if (!question || busy) return;
+    busy = true;
+    chips.hidden = true;
+    if (!retry) {
+      addMessage("user", question);
+      history.push({ role: "user", content: question });
+    } else if (!history.length || history[history.length - 1].role !== "user") {
+      history.push({ role: "user", content: question });
+    }
     input.value = "";
     send.disabled = true;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    let timedOut = false;
+    const timer = controller ? setTimeout(() => { timedOut = true; controller.abort(); }, 45000) : null;
     try {
       const app = window.SLAKTTRAD_APP;
       const homeId = app && typeof app.getHomeId === "function" ? app.getHomeId() : "";
@@ -532,15 +584,22 @@
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "same-origin",
+        signal: controller ? controller.signal : undefined,
         body: JSON.stringify({ question, history: history.slice(0, -1), homeId }),
       });
-      const data = await response.json().catch(() => ({}));
+      const data = await response.json().catch((error) => {
+        if (timedOut) throw error;
+        return {};
+      });
+      if (timedOut) throw new Error("Chat request timed out");
       if (!response.ok) {
         history.pop();
         if (response.status === 404 || response.status === 405 || response.status === 501) {
           addMessage("bot", "Frågehjälpen fungerar på den inloggade webbsidan. Lokalt kan trädet läsas som vanligt.");
+        } else if (response.status === 429) {
+          addMessage("bot", data.error || "För många frågor just nu. Vänta en stund.");
         } else {
-          addMessage("bot", data.error || "Frågehjälpen kunde inte svara just nu.");
+          showRetry(data.error || "Frågehjälpen kunde inte svara just nu.", question);
         }
         return;
       }
@@ -549,10 +608,21 @@
       history.push({ role: "assistant", content: answer });
     } catch {
       history.pop();
-      addMessage("bot", "Frågehjälpen fungerar på den inloggade webbsidan. Lokalt kan trädet läsas som vanligt.");
+      if (!timedOut && window.location.protocol === "file:") {
+        addMessage("bot", "Frågehjälpen fungerar på den inloggade webbsidan. Lokalt kan trädet läsas som vanligt.");
+      } else {
+        showRetry(timedOut ? "Svaret dröjde för länge. Försök igen." : "Frågehjälpen kunde inte nås just nu.", question);
+      }
     } finally {
+      if (timer) clearTimeout(timer);
+      busy = false;
       send.disabled = false;
-      input.focus();
+      if (panel.classList.contains("open")) input.focus();
     }
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    ask(input.value);
   });
 })();
