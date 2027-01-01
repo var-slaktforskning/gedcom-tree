@@ -1046,6 +1046,59 @@ try {
     assert.ok(r.stderr.includes('bad_header_continuation.ged:3: CONC har nivå 2, förväntad nivå 1'), r.stderr);
   });
 
+  test('Dubblett-ID ger fel med båda radnumren', () => {
+    const f = writeGed('dup_ids.ged', [
+      ...HEAD,
+      '0 @I1@ INDI',
+      '1 NAME Anna /Test/',
+      '0 @I2@ INDI',
+      '1 NAME Bo /Test/',
+      '0 @I1@ INDI',
+      '1 NAME Cilla /Test/',
+      '0 TRLR',
+    ]);
+    const r = runCheck(f);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    const first = HEAD.length + 1;
+    assert.ok(r.stderr.includes('dup_ids.ged:' + (first + 4) + ': ID @I1@ är redan definierat på rad ' + first), r.stderr);
+  });
+
+  test('Unika ID:n ger inget dubblettfel', () => {
+    const f = writeGed('uniq_ids.ged', [...HEAD, '0 @I1@ INDI', '1 NAME Anna /Test/', '0 @I2@ INDI', '1 NAME Bo /Test/', '0 TRLR']);
+    const r = runCheck(f);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(!r.stderr.includes('är redan definierat'), r.stderr);
+  });
+
+  // README som genereras efter merge: källistan och databasräknaren kontrolleras inte mot README.md.
+  const readmeRoot = path.join(tmpDir, 'generated_readme_repo');
+  fs.mkdirSync(path.join(readmeRoot, 'gedcom'), { recursive: true });
+  fs.mkdirSync(path.join(readmeRoot, 'kallor'), { recursive: true });
+  fs.writeFileSync(path.join(readmeRoot, 'gedcom', 'Slakttrad_sammanfogat.ged'), [...HEAD, '0 @I1@ INDI', '1 NAME Anna /Test/', '0 TRLR'].join('\r\n') + '\r\n');
+  fs.writeFileSync(path.join(readmeRoot, 'slakt.config.json'), JSON.stringify({ schemaVersion: 1 }));
+  fs.writeFileSync(path.join(readmeRoot, 'kallor', 'Ny_kalla.md'), '# Ny källa\n');
+  const runReadmeTest = (readme) => {
+    fs.writeFileSync(path.join(readmeRoot, 'README.md'), readme);
+    return spawnSync(process.execPath, [SYNC_SCRIPT, '--check', '--root=' + readmeRoot], { cwd: readmeRoot, encoding: 'utf8' });
+  };
+  const counterLine = '* ' + String.fromCharCode(96) + 'gedcom/Slakttrad_sammanfogat.ged' + String.fromCharCode(96) + ' – huvuddatabasen (99 personer, 9 familjer, 9 källposter och 9 unika bilder)\n';
+
+  test('Utan markör kräver README.md länk till varje källdokument och rätt databasräknare', () => {
+    const r = runReadmeTest('# Arkiv\n\n' + counterLine);
+    const out = r.stdout + r.stderr;
+    assert.equal(r.status, 1, out);
+    assert.ok(out.includes('kallor/Ny_kalla.md saknas som länk i README.md'), out);
+    assert.ok(out.includes('Databasräknaren i README.md är i osynk'), out);
+  });
+
+  test('Med <!-- readme:genererad --> krävs varken källänk eller aktuell räknare i README.md', () => {
+    const r = runReadmeTest('# Arkiv\n\n<!-- readme:genererad -->\n[Källförteckning](KALLFORTECKNING.md)\n\n' + counterLine);
+    const out = r.stdout + r.stderr;
+    assert.equal(r.status, 0, out);
+    assert.ok(!out.includes('saknas som länk i README.md'), out);
+    assert.ok(!out.includes('Databasräknaren i README.md är i osynk'), out);
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
