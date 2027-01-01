@@ -379,6 +379,7 @@ function parseGedcom(rawBytes) {
     ? path.basename(ACTIVE_GED_PATH)
     : relFile.split(path.sep).join('/');
   let recordId = '';
+  const definedXrefs = new Map();
   let continuedLine = null;
 
   for (let i = 0; i < lines.length; i++) {
@@ -420,6 +421,14 @@ function parseGedcom(rawBytes) {
       records.push(node);
       stack.length = 0;
       stack[0] = node;
+      if (xref) {
+        const firstLine = definedXrefs.get(xref);
+        if (firstLine !== undefined) {
+          errors.push(`${fileLabel} rad ${lineNo}: ID ${xref} är redan definierat på rad ${firstLine}. Varje post måste ha ett unikt ID. Om två parallella PR:er har gett nya poster samma ID: kör \`node scripts/numrera_om_krockande_id.mjs\` efter rebase (numrerar bara om PR:ens egna nya poster). Ändra aldrig ID på poster som redan finns på main.`);
+        } else {
+          definedXrefs.set(xref, lineNo);
+        }
+      }
     } else {
       const parent = stack[level - 1];
       if (!parent) {
@@ -1323,6 +1332,11 @@ function validateRepoHygiene(stats, config) {
   const errors = [];
   const readmePath = path.join(REPO_ROOT, 'README.md');
   const readme = fs.existsSync(readmePath) ? fs.readFileSync(readmePath, 'utf8') : '';
+  // A data repository may generate its README source list and database counter after merge.
+  // With the marker <!-- readme:genererad -->, source documents are listed by the generator
+  // (for example in KALLFORTECKNING.md, linked from README.md) and the database counter is
+  // maintained by the generator, so neither is checked against README.md here.
+  const generatedReadme = readme.includes('<!-- readme:genererad -->');
 
   // 1. Protected original files (from slakt.config.json) must exist and remain unmodified in git
   const protectedFiles = config.protectedFiles || [];
@@ -1397,7 +1411,7 @@ function validateRepoHygiene(stats, config) {
     for (const f of mdFiles) {
       const rel = `kallor/${f}`;
       const content = mdContents.get(f);
-      if (readme && !readme.includes(rel)) {
+      if (!generatedReadme && readme && !readme.includes(rel)) {
         errors.push(`Källdokumentet ${rel} saknas som länk i README.md (enligt AGENTS.md regel 4c).`);
       }
       for (const m of content.matchAll(/!\[[^\]]*\]\(((?:bilder|dokument|foton)\/[^)\s]+)\)/g)) {
@@ -1447,7 +1461,7 @@ function validateRepoHygiene(stats, config) {
     }
 
     // 5. Verify README.md database counter matches actual GEDCOM stats
-    const cntM = readme.match(/gedcom\/Slakttrad_sammanfogat\.ged`[^(\n]*\((\d+)\s+personer,\s+(\d+)\s+familjer,\s+(\d+)\s+källposter\s+och\s+(\d+)\s+unika/);
+    const cntM = generatedReadme ? null : readme.match(/gedcom\/Slakttrad_sammanfogat\.ged`[^(\n]*\((\d+)\s+personer,\s+(\d+)\s+familjer,\s+(\d+)\s+källposter\s+och\s+(\d+)\s+unika/);
     if (cntM) {
       const [, rIndis, rFams, rSours, rObje] = cntM.map(Number);
       if (rIndis !== stats.indis || rFams !== stats.fams || rSours !== stats.sours || rObje !== stats.uniqueObje) {
