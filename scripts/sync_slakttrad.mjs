@@ -1469,13 +1469,35 @@ function validateRepoHygiene(stats, config) {
       errors.push(`FORSKNINGSLOGG.md är ${indexLines} rader (> 120): den ska vara ett kort index — lägg detaljerade sökloggar i loggar/<Gren>.md (AGENTS.md regel 4b).`);
     }
   }
+  // Separata sammanfattningar kan registrera nya grenloggar utan att den gemensamma indexfilen ändras.
+  const registeredLogs = new Set();
+  // Endast filändelsen .md är oberoende av versaler och gemener.
+  const normLog = p => p.replace(/\.md$/i, '.md');
+  const summaryDir = path.join(REPO_ROOT, 'forskningslogg', 'inlagg');
+  if (fs.existsSync(summaryDir)) {
+    for (const f of fs.readdirSync(summaryDir).filter(f => /\.md$/i.test(f))) {
+      const text = fs.readFileSync(path.join(summaryDir, f), 'utf8');
+      for (const line of text.split(/\r?\n/)) {
+        const heading = line.trim();
+        const plain = heading.match(/^## (loggar\/[^/\\\[\]]+\.md)$/i);
+        if (plain) {
+          registeredLogs.add(normLog(plain[1]));
+          continue;
+        }
+        const linked = heading.match(/^## \[(loggar\/[^/\\\[\]]+\.md)\]\(([^()\s]+)\)$/i);
+        if (linked && (normLog(linked[2]) === '../../' + normLog(linked[1]) || normLog(linked[2]) === normLog(linked[1]))) {
+          registeredLogs.add(normLog(linked[1]));
+        }
+      }
+    }
+  }
   const loggarDir = path.join(REPO_ROOT, 'loggar');
   if (fs.existsSync(loggarDir)) {
     const logFiles = fs.readdirSync(loggarDir).filter(f => /\.md$/i.test(f)).sort();
     for (const f of logFiles) {
       const rel = `loggar/${f}`;
-      if (logIndexText && !logIndexText.includes(rel)) {
-        errors.push(`Grenloggen ${rel} saknas som länk i FORSKNINGSLOGG.md (AGENTS.md regel 4b).`);
+      if (logIndexText && !logIndexText.includes(rel) && !registeredLogs.has(normLog(rel))) {
+        errors.push(`Grenloggen ${rel} saknas i forskningsindexet: länka den i FORSKNINGSLOGG.md eller registrera den med rubriken ## loggar/<Gren>.md i en fil under forskningslogg/inlagg/ (AGENTS.md regel 4b).`);
       }
       checkGfmTables(rel, fs.readFileSync(path.join(loggarDir, f), 'utf8'));
     }
