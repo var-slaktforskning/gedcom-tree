@@ -1471,6 +1471,8 @@ function validateRepoHygiene(stats, config) {
   }
   // Separata sammanfattningar kan registrera nya grenloggar utan att den gemensamma indexfilen ändras.
   const registeredLogs = new Set();
+  // Endast filändelsen .md är oberoende av versaler och gemener.
+  const normLog = p => p.replace(/\.md$/i, '.md');
   const summaryDir = path.join(REPO_ROOT, 'forskningslogg', 'inlagg');
   if (fs.existsSync(summaryDir)) {
     for (const f of fs.readdirSync(summaryDir).filter(f => /\.md$/i.test(f))) {
@@ -1479,12 +1481,12 @@ function validateRepoHygiene(stats, config) {
         const heading = line.trim();
         const plain = heading.match(/^## (loggar\/[^/\\\[\]]+\.md)$/i);
         if (plain) {
-          registeredLogs.add(plain[1]);
+          registeredLogs.add(normLog(plain[1]));
           continue;
         }
         const linked = heading.match(/^## \[(loggar\/[^/\\\[\]]+\.md)\]\(([^()\s]+)\)$/i);
-        if (linked && (linked[2] === '../../' + linked[1] || linked[2] === linked[1])) {
-          registeredLogs.add(linked[1]);
+        if (linked && (normLog(linked[2]) === '../../' + normLog(linked[1]) || normLog(linked[2]) === normLog(linked[1]))) {
+          registeredLogs.add(normLog(linked[1]));
         }
       }
     }
@@ -1494,7 +1496,7 @@ function validateRepoHygiene(stats, config) {
     const logFiles = fs.readdirSync(loggarDir).filter(f => /\.md$/i.test(f)).sort();
     for (const f of logFiles) {
       const rel = `loggar/${f}`;
-      if (logIndexText && !logIndexText.includes(rel) && !registeredLogs.has(rel)) {
+      if (logIndexText && !logIndexText.includes(rel) && !registeredLogs.has(normLog(rel))) {
         errors.push(`Grenloggen ${rel} saknas i forskningsindexet: länka den i FORSKNINGSLOGG.md eller registrera den med rubriken ## loggar/<Gren>.md i en fil under forskningslogg/inlagg/ (AGENTS.md regel 4b).`);
       }
       checkGfmTables(rel, fs.readFileSync(path.join(loggarDir, f), 'utf8'));

@@ -393,6 +393,10 @@ try {
   test('Registrering av grenlogg hanterar .md och .MD på samma sätt', () => {
     assertLogOk(runLogTest({ log: 'Ny.MD', summary: '## loggar/Ny.MD', summaryName: 'entry.MD' }));
     assertLogOk(runLogTest({ log: 'Ny.MD', summary: '## [loggar/Ny.MD](../../loggar/Ny.MD)', summaryName: 'entry.MD' }));
+    assertLogOk(runLogTest({ log: 'Ny.MD', summary: '## loggar/Ny.md' }));
+    assertLogOk(runLogTest({ log: 'Ny.MD', summary: '## [loggar/Ny.md](../../loggar/Ny.MD)' }));
+    assertLogOk(runLogTest({ log: 'Ny.MD', summary: '## [loggar/Ny.MD](loggar/Ny.md)' }));
+    assertLogMissing(runLogTest({ log: 'Ny.MD', summary: '## loggar/ny.md' }), 'Ny.MD');
     assertLogMissing(runLogTest({ log: 'Ny.MD' }), 'Ny.MD');
   });
 
