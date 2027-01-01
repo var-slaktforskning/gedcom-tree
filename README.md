@@ -40,6 +40,17 @@ Each data repository keeps a `slakt.config.json` in its root:
 }
 ```
 
+## Research log validation
+
+If the data repository contains `FORSKNINGSLOGG.md`, every Markdown file in `loggar/` must be registered in one of these ways:
+
+- Link to it from `FORSKNINGSLOGG.md`, for example `[Ny](loggar/Ny.md)`.
+- Put a heading on its own line in a Markdown file under `forskningslogg/inlagg/`. Either of these forms is accepted:
+  - `## loggar/Ny.md`
+  - `## [loggar/Ny.md](../../loggar/Ny.md)` (the link target may also be `loggar/Ny.md`, relative to the data repository root; it must point to the same log as the label).
+
+The `.md` extension is case-insensitive (`.md` and `.MD` are both recognized). The rest of the filename must match exactly.
+
 ## Cloudflare Worker & Access Variables
 
 The Worker reads Cloudflare Access configuration from environment variables (never hardcoded):

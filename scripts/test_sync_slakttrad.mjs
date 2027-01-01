@@ -349,6 +349,53 @@ try {
     assert.doesNotMatch(r.stderr, /stor_bild\.jpg/);
   });
 
+  // Forskningsindex: varje grenlogg måste vara länkad eller registrerad i en separat sammanfattning.
+  const logTestRoot = path.join(tmpDir, 'research_log_repo');
+  fs.mkdirSync(path.join(logTestRoot, 'gedcom'), { recursive: true });
+  fs.mkdirSync(path.join(logTestRoot, 'loggar'), { recursive: true });
+  fs.mkdirSync(path.join(logTestRoot, 'forskningslogg', 'inlagg'), { recursive: true });
+  fs.writeFileSync(path.join(logTestRoot, 'gedcom', 'Slakttrad_sammanfogat.ged'), [...HEAD, '0 TRLR'].join('\r\n') + '\r\n');
+  fs.writeFileSync(path.join(logTestRoot, 'slakt.config.json'), JSON.stringify({ schemaVersion: 1 }));
+
+  const runLogTest = ({ log = 'Ny.md', index = '# Forskningsindex\n', summary = null, summaryName = 'entry.md' } = {}) => {
+    for (const dir of ['loggar', 'forskningslogg/inlagg']) {
+      for (const f of fs.readdirSync(path.join(logTestRoot, dir))) fs.unlinkSync(path.join(logTestRoot, dir, f));
+    }
+    fs.writeFileSync(path.join(logTestRoot, 'loggar', log), '# Testlogg\n');
+    fs.writeFileSync(path.join(logTestRoot, 'FORSKNINGSLOGG.md'), index);
+    if (summary !== null) fs.writeFileSync(path.join(logTestRoot, 'forskningslogg', 'inlagg', summaryName), summary + '\nStatus: Test.\n');
+    return spawnSync(process.execPath, [SYNC_SCRIPT, '--check', '--root=' + logTestRoot], { cwd: logTestRoot, encoding: 'utf8' });
+  };
+  const assertLogOk = r => assert.equal(r.status, 0, r.stderr + '\n' + r.stdout);
+  const assertLogMissing = (r, log = 'Ny.md') => {
+    const output = r.stderr + '\n' + r.stdout;
+    assert.equal(r.status, 1, output);
+    for (const expected of ['Grenloggen loggar/' + log + ' ', 'FORSKNINGSLOGG.md', '## loggar/<Gren>.md', 'forskningslogg/inlagg/']) {
+      assert.ok(output.includes(expected), output);
+    }
+  };
+
+  test('Grenlogg registrerad i forskningslogg/inlagg/ godkänns utan länk i FORSKNINGSLOGG.md', () => {
+    assertLogOk(runLogTest({ summary: '## loggar/Ny.md' }));
+  });
+  test('Oregistrerad grenlogg ger fel med båda sätten att registrera den', () => {
+    assertLogMissing(runLogTest());
+    assertLogMissing(runLogTest({ summary: '## loggar/Ny.md', summaryName: 'entry.txt' }));
+  });
+  test('Grenlogg som bara är länkad i FORSKNINGSLOGG.md godkänns', () => {
+    assertLogOk(runLogTest({ index: '# Forskningsindex\n\n[Ny](loggar/Ny.md)\n' }));
+  });
+  test('Registrering av grenlogg godtar länkad rubrik till samma logg', () => {
+    assertLogOk(runLogTest({ summary: '## [loggar/Ny.md](../../loggar/Ny.md)' }));
+    assertLogOk(runLogTest({ summary: '## [loggar/Ny.md](loggar/Ny.md)' }));
+    assertLogMissing(runLogTest({ summary: '## [loggar/Ny.md](../../loggar/Annan.md)' }));
+  });
+  test('Registrering av grenlogg hanterar .md och .MD på samma sätt', () => {
+    assertLogOk(runLogTest({ log: 'Ny.MD', summary: '## loggar/Ny.MD', summaryName: 'entry.MD' }));
+    assertLogOk(runLogTest({ log: 'Ny.MD', summary: '## [loggar/Ny.MD](../../loggar/Ny.MD)', summaryName: 'entry.MD' }));
+    assertLogMissing(runLogTest({ log: 'Ny.MD' }), 'Ny.MD');
+  });
+
   test('TODO.md "Nästa steg": giltig 5-punktslista passerar utan varning', () => {
     const f = writeGed('todo_ok.ged', [
       ...HEAD,

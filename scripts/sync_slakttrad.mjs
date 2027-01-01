@@ -1473,11 +1473,19 @@ function validateRepoHygiene(stats, config) {
   const registeredLogs = new Set();
   const summaryDir = path.join(REPO_ROOT, 'forskningslogg', 'inlagg');
   if (fs.existsSync(summaryDir)) {
-    for (const f of fs.readdirSync(summaryDir).filter(f => f.endsWith('.md'))) {
+    for (const f of fs.readdirSync(summaryDir).filter(f => /\.md$/i.test(f))) {
       const text = fs.readFileSync(path.join(summaryDir, f), 'utf8');
       for (const line of text.split(/\r?\n/)) {
-        const m = line.trim().match(/^## (loggar\/[^/\\]+\.md)$/);
-        if (m) registeredLogs.add(m[1]);
+        const heading = line.trim();
+        const plain = heading.match(/^## (loggar\/[^/\\\[\]]+\.md)$/i);
+        if (plain) {
+          registeredLogs.add(plain[1]);
+          continue;
+        }
+        const linked = heading.match(/^## \[(loggar\/[^/\\\[\]]+\.md)\]\(([^()\s]+)\)$/i);
+        if (linked && (linked[2] === '../../' + linked[1] || linked[2] === linked[1])) {
+          registeredLogs.add(linked[1]);
+        }
       }
     }
   }
@@ -1487,7 +1495,7 @@ function validateRepoHygiene(stats, config) {
     for (const f of logFiles) {
       const rel = `loggar/${f}`;
       if (logIndexText && !logIndexText.includes(rel) && !registeredLogs.has(rel)) {
-        errors.push(`Grenloggen ${rel} saknas som länk i FORSKNINGSLOGG.md (AGENTS.md regel 4b).`);
+        errors.push(`Grenloggen ${rel} saknas i forskningsindexet: länka den i FORSKNINGSLOGG.md eller registrera den med rubriken ## loggar/<Gren>.md i en fil under forskningslogg/inlagg/ (AGENTS.md regel 4b).`);
       }
       checkGfmTables(rel, fs.readFileSync(path.join(loggarDir, f), 'utf8'));
     }
