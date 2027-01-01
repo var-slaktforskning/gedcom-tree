@@ -1099,6 +1099,34 @@ try {
     assert.ok(!out.includes('Databasräknaren i README.md är i osynk'), out);
   });
 
+  test('Publiceringsbygget ignorerar länkar i HTML-kommentarer men stoppar synliga brutna länkar', () => {
+    const dir = path.join(tmpDir, 'publish_comments');
+    fs.cpSync(path.join(tmpDir, 'synthetic_data_repo'), dir, { recursive: true });
+    fs.mkdirSync(path.join(dir, 'kallor', 'under'), { recursive: true });
+    const write = (name, lines) => fs.writeFileSync(path.join(dir, name), lines.join('\n') + '\n', 'utf8');
+    const publish = () => spawnSync(process.execPath, [path.join(__dirname, 'build_publish.mjs'), '--root=' + dir], {
+      cwd: dir, encoding: 'utf8',
+    });
+
+    write('kallor/Kalla.md', ['# Källa', '<!-- readme: * [**Källa**](kallor/Kalla.md) – beskrivning -->', '', '[Underdokument](under/Start.md)']);
+    write('kallor/under/Start.md', ['# Start', '<!-- readme: * [**Start**](kallor/under/Start.md) -->', '[Annan](Annan.md)', '<!--', '[Dold](saknas.md)', '-->']);
+    write('kallor/under/Annan.md', ['# Annan']);
+    let r = publish();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(fs.existsSync(path.join(dir, '_publish', 'kallor', 'under', 'Annan.md')));
+
+    write('kallor/Kalla.md', ['# Källa', '<!-- readme: * [**Källa**](kallor/Kalla.md) -->', '', '[Underdokument](under/Start.md) <!-- dold --> [Bruten](saknas-synlig.md)']);
+    r = publish();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.ok((r.stdout + r.stderr).includes('kallor/saknas-synlig.md'), r.stdout + r.stderr);
+
+    write('kallor/Kalla.md', ['# Källa', '', '[Underdokument](under/Start.md)']);
+    write('kallor/under/Start.md', ['# Start', '<!-- readme: * [**Start**](kallor/under/Start.md) -->', '[Bruten](saknas-under.md)']);
+    r = publish();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.ok((r.stdout + r.stderr).includes('kallor/under/saknas-under.md'), r.stdout + r.stderr);
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

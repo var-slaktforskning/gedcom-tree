@@ -119,16 +119,23 @@ for (const k of Object.keys(tree.photoTags || {})) addRef(k, "TREE_DATA.photoTag
 //     upplösta relativt filen de står i, precis som läsvyn gör.
 const reportTexts = tree.reportTexts || {};
 const mdLink = /!?\[[^\]]*\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/g;
+// HTML-kommentarer, t.ex. <!-- readme: ... -->, är inte länkar i det visade dokumentet.
+// Länkar i readme-kommentarer kopieras oförändrade till README.md i reporoten.
+function withoutHtmlComments(text) {
+  return text.replace(/<!--[\s\S]*?-->/g, " ");
+}
+
 const barePath = /(?:kallor|rapporter|sidoprojekt)\/[A-Za-z0-9_.\-\/]+\.(?:md|pdf|png|jpe?g|gif|webp|svg)/gi;
 for (const [base, text] of Object.entries(reportTexts)) {
   if (typeof text !== "string") continue;
-  for (const m of text.matchAll(mdLink)) {
+  const visible = withoutHtmlComments(text);
+  for (const m of visible.matchAll(mdLink)) {
     const target = m[1];
     if (isExternal(target)) continue;
     addRef(resolveRelPath(base, target), base);
   }
   // Sökvägar som nämns i löptext blir klickbara i profilerna om de pekar på md/pdf.
-  for (const m of text.matchAll(barePath)) addRef(m[0], base + " (löptext)");
+  for (const m of visible.matchAll(barePath)) addRef(m[0], base + " (löptext)");
 }
 
 // 3c. Statiska src/href i web/index.html (utöver web/* och data/* som alltid kopieras).
@@ -169,7 +176,7 @@ const queue = toCopy.filter((f) => /\.md$/i.test(f) && !(f in reportTexts));
 const seen = new Set(queue);
 while (queue.length) {
   const base = queue.shift();
-  const text = fs.readFileSync(path.join(REPO_ROOT, base), "utf8");
+  const text = withoutHtmlComments(fs.readFileSync(path.join(REPO_ROOT, base), "utf8"));
   for (const m of text.matchAll(mdLink)) {
     const target = m[1];
     if (isExternal(target)) continue;
