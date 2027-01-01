@@ -1046,7 +1046,6 @@ try {
     assert.ok(r.stderr.includes('bad_header_continuation.ged:3: CONC har nivå 2, förväntad nivå 1'), r.stderr);
   });
 
-
   test('Dubblett-ID ger fel med båda radnumren', () => {
     const f = writeGed('dup_ids.ged', [
       ...HEAD,
@@ -1061,7 +1060,7 @@ try {
     const r = runCheck(f);
     assert.equal(r.status, 1, r.stdout + r.stderr);
     const first = HEAD.length + 1;
-    assert.ok(r.stderr.includes('dup_ids.ged rad ' + (first + 4) + ': ID @I1@ är redan definierat på rad ' + first), r.stderr);
+    assert.ok(r.stderr.includes('dup_ids.ged:' + (first + 4) + ': ID @I1@ är redan definierat på rad ' + first), r.stderr);
   });
 
   test('Unika ID:n ger inget dubblettfel', () => {
@@ -1082,7 +1081,6 @@ try {
     fs.writeFileSync(path.join(readmeRoot, 'README.md'), readme);
     return spawnSync(process.execPath, [SYNC_SCRIPT, '--check', '--root=' + readmeRoot], { cwd: readmeRoot, encoding: 'utf8' });
   };
-  const staleCounter = '* GEDCOM-huvuddatabasen (99 personer, 9 familjer, 9 källposter och 9 unika bilder)\n';
   const counterLine = '* ' + String.fromCharCode(96) + 'gedcom/Slakttrad_sammanfogat.ged' + String.fromCharCode(96) + ' – huvuddatabasen (99 personer, 9 familjer, 9 källposter och 9 unika bilder)\n';
 
   test('Utan markör kräver README.md länk till varje källdokument och rätt databasräknare', () => {

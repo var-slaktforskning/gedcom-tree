@@ -424,7 +424,7 @@ function parseGedcom(rawBytes) {
       if (xref) {
         const firstLine = definedXrefs.get(xref);
         if (firstLine !== undefined) {
-          errors.push(`${fileLabel} rad ${lineNo}: ID ${xref} är redan definierat på rad ${firstLine}. Varje post måste ha ett unikt ID. Om två parallella PR:er har gett nya poster samma ID: kör \`node scripts/numrera_om_krockande_id.mjs\` efter rebase (numrerar bara om PR:ens egna nya poster). Ändra aldrig ID på poster som redan finns på main.`);
+          errors.push(`${fileLabel}:${lineNo}: ID ${xref} är redan definierat på rad ${firstLine}. Varje post måste ha ett unikt ID. Om två parallella PR:er har gett nya poster samma ID: kör \`node scripts/numrera_om_krockande_id.mjs\` från datarepots rot efter rebase, om datarepot har det skriptet (det finns inte i motorn). Annars: numrera om PR:ens egna nya poster till lediga ID:n för hand och uppdatera alla referenser till dem. Ändra aldrig ID på poster som redan finns på main.`);
         } else {
           definedXrefs.set(xref, lineNo);
         }
