@@ -2,8 +2,8 @@
   const TREE_DATA = window.TREE_DATA;
   if (!TREE_DATA || !TREE_DATA.indis) {
     const banner = document.createElement("div");
-    banner.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#F7F4EE;color:#1F1E1B;font-family:sans-serif;z-index:99999;text-align:center;";
-    banner.innerHTML = '<div style="max-width:480px;background:#fff;border:1px solid #D4CBBC;border-radius:12px;padding:24px;box-shadow:0 10px 32px rgba(0,0,0,.08)"><h2 style="margin:0 0 8px">Datafil saknas</h2><p style="margin:0;color:#5A554C;line-height:1.5">Kunde inte ladda <code>data/tree-data.js</code>. Kör <code>node scripts/sync_slakttrad.mjs</code> lokalt för att bygga trädet.</p></div>';
+    banner.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#E5DED0;color:#1E1C18;font-family:sans-serif;z-index:99999;text-align:center;";
+    banner.innerHTML = '<div style="max-width:480px;background:#FAF7F1;border:1px solid #B5A994;border-radius:12px;padding:24px;box-shadow:0 10px 32px rgba(0,0,0,.08)"><h2 style="margin:0 0 8px">Datafil saknas</h2><p style="margin:0;color:#5A554C;line-height:1.5">Kunde inte ladda <code>data/tree-data.js</code>. Kör <code>node scripts/sync_slakttrad.mjs</code> lokalt för att bygga trädet.</p></div>';
     document.body.appendChild(banner);
     return;
   }
@@ -170,10 +170,10 @@
 
   // Palette matching warm archival fan chart (Light & Dark)
   const QUAD_PALETTES = [
-    ['#D9C9B6','#E1D4C4','#E8DDD0','#EFE6DC','#F3ECE3','#F6F1EA','#F9F5F0'], // 0: Warm taupe
-    ['#C2D6C0','#CEE0CC','#D9E8D7','#E3EFE1','#ECF4EB','#F1F7F0','#F6FAF5'], // 1: Sage green
-    ['#BFD0DC','#CBD9E4','#D7E2EB','#E1E9F0','#E9EFF4','#F0F4F8','#F5F8FA'], // 2: Slate blue
-    ['#DFC3BC','#E6CFC9','#ECDAD5','#F1E3E0','#F5EBE8','#F8F1EF','#FAF5F4']  // 3: Dusty rose
+    ['#CBB49A','#D2BEA6','#D9C8B3','#E0D1BE','#E5D8C8','#EAE0D2','#EFE6DA'], // 0: Warm taupe
+    ['#AAC5A8','#B5CEB3','#C0D6BE','#CADEC8','#D4E5D2','#DDECD9','#E5F0E3'], // 1: Sage green
+    ['#A3BCCE','#AFC6D6','#BBD0DF','#C6D9E6','#D1E1EC','#DBE8F1','#E4EEF5'], // 2: Slate blue
+    ['#D4B0A7','#DBBCB4','#E1C7C0','#E7D2CC','#ECDBD6','#F0E3DF','#F4EAE6']  // 3: Dusty rose
   ];
   const QUAD_PALETTES_DARK = [
     ['#3B332A','#352E26','#302A23','#2B2620','#26221D','#221F1A','#1E1B17'], // 0: Warm dark taupe
@@ -752,8 +752,8 @@
   }
   function quadrantColor(gen, slot) {
     const dk = isDark();
-    if (gen === 0) return dk ? '#26231F' : '#EAE4D8';
-    if (gen === 1) return dk ? (slot === 0 ? '#383028' : '#25323C') : (slot === 0 ? '#DDD3C4' : '#CBD6DE');
+    if (gen === 0) return dk ? '#26231F' : '#DDD3C2';
+    if (gen === 1) return dk ? (slot === 0 ? '#383028' : '#25323C') : (slot === 0 ? '#CDBCA6' : '#B4C7D5');
     const slots = Math.pow(2, gen);
     const q = Math.min(3, Math.floor((slot / slots) * 4));
     const pal = dk ? QUAD_PALETTES_DARK[q] : QUAD_PALETTES[q];
@@ -963,7 +963,7 @@
   }
 
   let nextStepsOpen = window.innerWidth > 1080
-    ? (getSavedNextStepsOpen() !== null ? getSavedNextStepsOpen() : true)
+    ? (getSavedNextStepsOpen() === true)
     : false;
 
   function renderNextStepItemHtml(it, badgeHtml, extraCls) {
@@ -1157,7 +1157,7 @@
       const r = rStarts[g] + ringW[g - 1];
       vp.appendChild(el('path', {
         d: arcPath(r, startAngle, startAngle + totalSpan),
-        fill: 'none', stroke: 'rgba(138,131,119,0.13)', 'stroke-width': 1
+        fill: 'none', stroke: isDark() ? 'rgba(138,131,119,0.16)' : 'rgba(82,74,62,0.24)', 'stroke-width': 1
       }));
     }
 
@@ -1171,7 +1171,7 @@
       if (n.gen === 0) {
         g.appendChild(el('circle', {
           cx: 0, cy: 0, r: R0 - 2,
-          class: 'wedge-fill', fill: dk ? '#23201C' : '#FFFFFF', stroke: dk ? '#4A443B' : '#D4CBBC', 'stroke-width': 1.5
+          class: 'wedge-fill', fill: dk ? '#23201C' : '#FAF7F1', stroke: dk ? '#4A443B' : '#9E9380', 'stroke-width': 1.8
         }));
         const activeRoot = (meta.roots || []).find(rt => rt.id === state.rootId);
         const label = (activeRoot && activeRoot.centerLabel) ? activeRoot.centerLabel : shortName(p, 16);
@@ -1181,7 +1181,7 @@
           'font-size': 12.5, 'font-weight': 700, fill: dk ? '#EDE8DF' : '#1F1E1B'
         }, label));
         g.appendChild(el('text', {
-          x: 0, y: 14, 'text-anchor': 'middle', 'font-size': 10.5, fill: dk ? '#A8A194' : '#6E6960'
+          x: 0, y: 14, 'text-anchor': 'middle', 'font-size': 10.5, fill: dk ? '#A8A194' : '#575147'
         }, sub));
       } else {
         const slots = Math.pow(2, n.gen);
@@ -1199,7 +1199,7 @@
           : (hasReport ? (dk ? '#3B211A' : '#F7E3DC')
           : (hasMedia ? (dk ? '#2F1F3E' : '#EFE4F8')
           : (isAi ? (dk ? '#183529' : '#D6EFE3')
-          : (isLead ? (dk ? '#352613' : '#FFF4DF')
+          : (isLead ? (dk ? '#1A1917' : '#F6F3EC')
           : quadrantColor(n.gen, n.slot)))));
         const midA = (a0 + a1) / 2;
         const midR = (r0 + r1) / 2;
@@ -1208,7 +1208,7 @@
           ? Math.min(2.2, Math.max(0.45, arcH * 0.10))
           : ((isAi || isLead)
             ? Math.min(1.8, Math.max(0.38, arcH * 0.085))
-            : (n.gen <= 3 ? 1.5 : Math.min(1.0, Math.max(0.32, arcH * 0.07))));
+            : (n.gen <= 3 ? 1.5 : Math.min(1.0, Math.max(0.42, arcH * 0.08))));
         const dashOn = Math.min(4.0, Math.max(0.9, arcH * 0.20));
         const dashOff = Math.min(2.5, Math.max(0.6, arcH * 0.13));
 
@@ -1219,8 +1219,8 @@
             : (hasReport ? (dk ? '#E07A5F' : '#B3472B')
             : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A')
             : (isAi ? (dk ? '#4BB386' : '#1F6E50')
-            : (isLead ? (dk ? '#E39A3F' : '#C87420')
-            : (dk ? '#141311' : '#F7F4EE'))))),
+            : (isLead ? (dk ? '#8C857A' : '#6B6358')
+            : (dk ? '#141311' : '#B5AA97'))))),
           'stroke-width': strokeW.toFixed(2),
           ...(isLead && !tm && !hasReport && !hasMedia ? { 'stroke-dasharray': `${dashOn.toFixed(1)} ${dashOff.toFixed(1)}` } : {})
         }));
@@ -1229,7 +1229,7 @@
         if (state.highlightCandidates && isMissingParent(n.id)) {
           g.appendChild(el('path', {
             d: arcPath(r1 - 1.5, a0 + 0.15, a1 - 0.15),
-            fill: 'none', stroke: dk ? '#E39A3F' : '#C87420', 'stroke-width': Math.min(3, Math.max(1.1, arcH * 0.15)).toFixed(2),
+            fill: 'none', stroke: dk ? '#E39A3F' : '#9A5D24', 'stroke-width': Math.min(3, Math.max(1.1, arcH * 0.15)).toFixed(2),
             'stroke-dasharray': `${dashOn.toFixed(1)} ${dashOff.toFixed(1)}`
           }));
         }
@@ -1248,7 +1248,7 @@
           }, shortName(p, n.gen === 1 ? 26 : 22)));
           tg.appendChild(el('text', {
             x: 0, y: 12, 'text-anchor': 'middle', 'font-size': fs - 2,
-            fill: dk ? '#B4ADA0' : '#5A554C', 'pointer-events': 'none'
+            fill: dk ? '#B4ADA0' : '#4A453C', 'pointer-events': 'none'
           }, lifespan(p)));
           g.appendChild(tg);
         } else {
@@ -1275,14 +1275,14 @@
             'data-y-dual': (-fsDual * 0.20).toFixed(2),
             x: 0, y: (ls ? -fsDual * 0.20 : fsSingle * 0.34).toFixed(2), 'text-anchor': 'middle',
             'font-size': (ls ? fsDual : fsSingle).toFixed(2), 'font-weight': 600,
-            fill: tm ? (dk ? tm.txtDk : tm.txt) : (isAi ? (dk ? '#8BE4BA' : '#144D36') : (isLead ? (dk ? '#F4BC73' : '#8A4B0F') : (dk ? '#EDE8DF' : '#1F1E1B'))),
+            fill: tm ? (dk ? tm.txtDk : tm.txt) : (isAi ? (dk ? '#8BE4BA' : '#144D36') : (isLead ? (dk ? '#C9C2B6' : '#4E483F') : (dk ? '#EDE8DF' : '#1E1C18'))),
             'pointer-events': 'none'
           }, aiPrefix + shortName(p, maxCh[n.gen] || 20)));
           if (ls) {
             tg.appendChild(el('text', {
               class: 'fan-sub',
               x: 0, y: (fsDual * 0.90).toFixed(2), 'text-anchor': 'middle',
-              'font-size': (fsDual * 0.80).toFixed(2), fill: dk ? '#ABA496' : '#5A554C', 'pointer-events': 'none'
+              'font-size': (fsDual * 0.80).toFixed(2), fill: dk ? '#ABA496' : '#4A453C', 'pointer-events': 'none'
             }, ls));
           }
           g.appendChild(tg);
@@ -1336,7 +1336,7 @@
         const mx = (x1 + x2) / 2;
         vp.appendChild(el('path', {
           d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
-          fill: 'none', stroke: dk ? '#4A443C' : '#C8BFAF', 'stroke-width': 1.4
+          fill: 'none', stroke: dk ? '#4A443C' : '#9E9382', 'stroke-width': 1.4
         }));
       });
     });
@@ -1355,24 +1355,24 @@
       const tm = hlTag ? tagMeta(hlTag) : null;
       const hasMedia = state.highlightMedia && p.media && p.media.length > 0;
       const hasReport = state.highlightReports && p.reports && p.reports.length > 0;
-      const col = tm ? (dk ? tm.colDk : tm.col) : (hasReport ? (dk ? '#E07A5F' : '#B3472B') : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A') : (isAi ? (dk ? '#4BB386' : '#1F6E50') : (isLead ? (dk ? '#E39A3F' : '#C87420') : quadrantColor(gen, slot)))));
+      const col = tm ? (dk ? tm.colDk : tm.col) : (hasReport ? (dk ? '#E07A5F' : '#B3472B') : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A') : (isAi ? (dk ? '#4BB386' : '#1F6E50') : (isLead ? (dk ? '#7A7368' : '#857C6E') : quadrantColor(gen, slot)))));
       const cand = state.highlightCandidates && isMissingParent(id);
 
       const g = el('g', { class: 'ped-node' + (state.selectedId === id ? ' selected' : ''), 'data-id': id });
       g.appendChild(el('rect', {
         x, y, width: nodeW, height: nodeH, rx: 10,
-        class: 'node-bg', fill: tm ? (dk ? tm.pfillDk : tm.pfill) : (hasReport ? (dk ? '#311C16' : '#FDF2EE') : (hasMedia ? (dk ? '#281C35' : '#F8F2FC') : (isAi ? (dk ? '#162C23' : '#F2FAF6') : (isLead ? (dk ? '#2E2212' : '#FFF9EE') : (dk ? '#1F1D19' : '#FFFFFF'))))),
-        stroke: tm ? (dk ? tm.colDk : tm.col) : (hasReport ? (dk ? '#E07A5F' : '#B3472B') : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A') : (isAi ? (dk ? '#4BB386' : '#1F6E50') : (isLead || cand ? (dk ? '#E39A3F' : '#C87420') : (dk ? '#38332C' : '#DED7C9'))))),
+        class: 'node-bg', fill: tm ? (dk ? tm.pfillDk : tm.pfill) : (hasReport ? (dk ? '#311C16' : '#FDF2EE') : (hasMedia ? (dk ? '#281C35' : '#F8F2FC') : (isAi ? (dk ? '#162C23' : '#F2FAF6') : (isLead ? (dk ? '#1A1917' : '#F3EFE6') : (dk ? '#1F1D19' : '#FAF7F1'))))),
+        stroke: tm ? (dk ? tm.colDk : tm.col) : (hasReport ? (dk ? '#E07A5F' : '#B3472B') : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A') : (isAi ? (dk ? '#4BB386' : '#1F6E50') : (isLead ? (dk ? '#8C857A' : '#6B6358') : (cand ? (dk ? '#E39A3F' : '#9A5D24') : (dk ? '#38332C' : '#C6BBA8')))))),
         'stroke-width': (tm || hasReport || hasMedia) ? 2.1 : (isAi || isLead ? 1.6 : (cand ? 1.8 : 1)),
         'stroke-dasharray': isLead || (!isAi && !tm && !hasReport && !hasMedia && cand) ? '4 2.5' : ''
       }));
       g.appendChild(el('rect', { x, y, width: 7, height: nodeH, rx: 4, fill: col }));
       g.appendChild(el('text', {
         x: x + 16, y: y + 22, 'font-family': 'Georgia, serif',
-        'font-size': 12.5, 'font-weight': 700, fill: tm ? (dk ? tm.txtDk : tm.txt) : (hasReport ? (dk ? '#F4B4A2' : '#7D2812') : (hasMedia ? (dk ? '#D5B5F5' : '#532778') : (isAi ? (dk ? '#8BE4BA' : '#144D36') : (isLead ? (dk ? '#F4BC73' : '#8A4B0F') : (dk ? '#EDE8DF' : '#1F1E1B')))))
+        'font-size': 12.5, 'font-weight': 700, fill: tm ? (dk ? tm.txtDk : tm.txt) : (hasReport ? (dk ? '#F4B4A2' : '#7D2812') : (hasMedia ? (dk ? '#D5B5F5' : '#532778') : (isAi ? (dk ? '#8BE4BA' : '#144D36') : (isLead ? (dk ? '#C9C2B6' : '#4E483F') : (dk ? '#EDE8DF' : '#1E1C18')))))
       }, (tm ? `${tm.icon} ` : (hasReport ? '📄 ' : '')) + (isAi ? '✦ ' : (isLead ? '? ' : '')) + shortName(p, 21)));
       g.appendChild(el('text', {
-        x: x + 16, y: y + 39, 'font-size': 11, fill: dk ? '#9F988C' : '#6E6960'
+        x: x + 16, y: y + 39, 'font-size': 11, fill: dk ? '#9F988C' : '#575147'
       }, [lifespan(p), p.birtPlac ? p.birtPlac.split(',')[0] : ''].filter(Boolean).join(' · ').slice(0, 28)));
 
       attachNodeEvents(g, id, relationSwedish(gen, slot));
@@ -3690,12 +3690,12 @@
       [59.0,17.85],[59.35,18.45],[59.95,18.75]
     ];
     const landD = 'M ' + landCoords.map(c => proj(c[0], c[1]).map(n => n.toFixed(1)).join(' ')).join(' L ') + ' Z';
-    mapSvg.appendChild(el('path', { d: landD, fill: '#F8F5EE', stroke: '#CFC8BA', 'stroke-width': 1.4 }));
+    mapSvg.appendChild(el('path', { d: landD, fill: '#EFE9DD', stroke: '#B5AA97', 'stroke-width': 1.4 }));
 
     const oland = [[57.36,17.09],[56.9,16.85],[56.2,16.42],[56.25,16.55],[56.9,16.96]];
-    mapSvg.appendChild(el('path', { d: 'M ' + oland.map(c => proj(c[0], c[1]).map(n => n.toFixed(1)).join(' ')).join(' L ') + ' Z', fill: '#F8F5EE', stroke: '#CFC8BA', 'stroke-width': 1 }));
+    mapSvg.appendChild(el('path', { d: 'M ' + oland.map(c => proj(c[0], c[1]).map(n => n.toFixed(1)).join(' ')).join(' L ') + ' Z', fill: '#EFE9DD', stroke: '#B5AA97', 'stroke-width': 1 }));
     const gotland = [[57.95,19.1],[57.65,18.8],[56.92,18.2],[57.15,18.12],[57.64,18.28],[57.85,18.7]];
-    mapSvg.appendChild(el('path', { d: 'M ' + gotland.map(c => proj(c[0], c[1]).map(n => n.toFixed(1)).join(' ')).join(' L ') + ' Z', fill: '#F8F5EE', stroke: '#CFC8BA', 'stroke-width': 1 }));
+    mapSvg.appendChild(el('path', { d: 'M ' + gotland.map(c => proj(c[0], c[1]).map(n => n.toFixed(1)).join(' ')).join(' L ') + ' Z', fill: '#EFE9DD', stroke: '#B5AA97', 'stroke-width': 1 }));
 
     const vanern = [[59.35,13.5],[59.2,14.1],[58.85,13.95],[58.55,13.25],[58.42,12.55],[58.75,12.45],[59.15,12.95]];
     const vattern = [[58.88,14.9],[58.53,15.02],[58.15,14.65],[57.78,14.2],[57.85,14.12],[58.35,14.35],[58.75,14.55]];
@@ -3779,7 +3779,7 @@
           const mk = L.marker([pin.lat, pin.lng], { icon, zIndexOffset: isAct ? 800 : (300 + pin.id) });
           const popupRows = pin.steps.map(s => {
             const dStr = svDate(s.date) || (s.kind === 'RESI' ? 'Hemort' : 'Odaterad');
-            const ctxNote = s.context ? ' <em style="color:#B86B1F;font-size:0.6875rem;">(Förband / sannolikt)</em>' : '';
+            const ctxNote = s.context ? ' <em style="color:#9A5D24;font-size:0.6875rem;">(Förband / sannolikt)</em>' : '';
             return `<div style="margin-bottom:5px;"><strong>#${s.stepNo} · ${esc(dStr)}</strong>${ctxNote}<br>${esc(s.label)}${s.plac ? `<br><span style="color:#666;font-size:0.7188rem;">${esc(s.plac)}</span>` : ''}</div>`;
           }).join('');
           const precNote = pin.precision === 'socken' ? '<div style="font-size:0.6563rem;color:#777;margin-top:4px;border-top:1px solid #eee;padding-top:3px;">Markör vid sockencentrum</div>' : '';
@@ -3828,7 +3828,7 @@
           const [x, y] = proj(pin.lat, pin.lng);
           const lbl = formatStepRange(pin.steps.map(s => s.stepNo));
           const g = el('g', { class: 'map-pin active' });
-          g.appendChild(el('circle', { cx: x, cy: y, r: 10, fill: pin.contextOnly ? '#B86B1F' : '#1F6E50', stroke: '#FAF8F4', 'stroke-width': 1.8, ...(pin.contextOnly ? { 'stroke-dasharray': '3 2' } : {}) }));
+          g.appendChild(el('circle', { cx: x, cy: y, r: 10, fill: pin.contextOnly ? '#9A5D24' : '#1F6E50', stroke: '#FAF8F4', 'stroke-width': 1.8, ...(pin.contextOnly ? { 'stroke-dasharray': '3 2' } : {}) }));
           g.appendChild(el('text', { x, y: y + 3.5, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#FFF' }, lbl));
           g.appendChild(el('title', {}, `#${lbl}: ${pin.matchedName}`));
           mapSvg.appendChild(g);
