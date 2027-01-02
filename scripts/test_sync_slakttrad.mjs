@@ -1127,6 +1127,60 @@ try {
     assert.ok((r.stdout + r.stderr).includes('kallor/under/saknas-under.md'), r.stdout + r.stderr);
   });
 
+  test('openTodos: samlar öppna punkter, expanderar intervall och respekterar undantag/negativa fall', () => {
+    const dir = path.join(tmpDir, 'open_todos_repo');
+    fs.mkdirSync(path.join(dir, 'gedcom'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'slakt.config.json'), JSON.stringify({ schemaVersion: 1, title: 'Test' }));
+    fs.writeFileSync(path.join(dir, 'README.md'), '<!-- readme:genererad -->\n');
+    fs.writeFileSync(path.join(dir, 'gedcom', 'Slakttrad_sammanfogat.ged'), [
+      ...HEAD,
+      '0 @I1@ INDI', '1 NAME Anna /Test/',
+      '0 @I2@ INDI', '1 NAME Erik /Test/',
+      '0 @I3@ INDI', '1 NAME Lars /Test/',
+      '0 @I4@ INDI', '1 NAME Maja /Test/',
+      '0 @I5@ INDI', '1 NAME Nils /Test/',
+      '0 TRLR',
+    ].join('\r\n') + '\r\n');
+    fs.writeFileSync(path.join(dir, 'TODO.md'), [
+      '# TODO',
+      '',
+      '## Topp 5 – Nästa steg i forskningen',
+      '- [ ] **Intervall (`@I1@`–`@I3@`):** Sök i födelsebok (löst för @I4@).',
+      '- [ ] **Sidonämning (@I1@):** Jämför med @I5@ som bara nämns i texten.',
+      '- [ ] **Intervall (`@I1@`–`@I3@`):** Sök i födelsebok.',
+      '- [ ] **Spår 4:** Ok.',
+      '- [ ] **Spår 5:** Ok.',
+      '',
+      '## 1. Verifiera ledtrådar',
+      '- [ ] **Fallback utan ID i rubrik:** Kontrollera @I4@ och ogiltiga @I99999@.',
+      '- [ ] **Avklarad del (löst för @I5@):** Kontrollera @I2@.',
+      '- [x] **Redan löst (@I5@):** Ska inte komma med.',
+      '',
+      '<details>',
+      '<summary>Arkiv</summary>',
+      '- [ ] **Inuti details (@I5@):** Ska inte komma med.',
+      '</details>',
+      '',
+      '## 5. UI- och funktionsidéer för trädet',
+      '- [ ] **UI-idé (@I5@):** Ska inte komma med.',
+      '',
+      '## 6. Tekniska databas- & metodikförslag',
+      '- [ ] **Teknisk idé (@I5@):** Ska inte komma med.',
+    ].join('\n'), 'utf8');
+
+    const r = spawnSync(process.execPath, [SYNC_SCRIPT, '--root=' + dir], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const data = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'tree-data.json'), 'utf8'));
+    const ot = data.openTodos;
+    assert.ok(ot && typeof ot === 'object', 'openTodos ska finnas i tree-data.json');
+    assert.ok(ot['@I1@']?.length === 2, `@I1@ ska ha 2 dedupade poster, fick ${JSON.stringify(ot['@I1@'])}`);
+    assert.ok(ot['@I2@']?.length === 2, `@I2@ ska ha 2 poster (intervall + fallback), fick ${JSON.stringify(ot['@I2@'])}`);
+    assert.ok(ot['@I3@']?.length === 1, `@I3@ ska komma med via intervall @I1@–@I3@, fick ${JSON.stringify(ot['@I3@'])}`);
+    assert.ok(ot['@I4@']?.length === 1, `@I4@ ska bara ha fallback-posten (ej löst-parentes), fick ${JSON.stringify(ot['@I4@'])}`);
+    assert.equal(ot['@I5@'], undefined, `@I5@ ska exkluderas helt (sidonämning, [x], details, UI, teknik), fick ${JSON.stringify(ot['@I5@'])}`);
+    assert.equal(ot['@I99999@'], undefined, 'Ogiltigt ID ska ignoreras i openTodos');
+  });
+
   console.log(`\nAlla ${passed} regressionstester passerade!`);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
