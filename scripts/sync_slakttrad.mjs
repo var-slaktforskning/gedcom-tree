@@ -1273,24 +1273,71 @@ function parseTodoItemLine(rawItem, indis, errors, sectionLabel) {
   return item;
 }
 
+function stripResolvedParens(text) {
+  return String(text || '').replace(/\([^)]*\b(?:l[öo]st|klar[at]?|avf[öo]rd|verifierad[e]?)\b[^)]*\)/gi, '');
+}
+
+function collectValidPersonIds(text, indis) {
+  const found = [];
+  const add = pid => {
+    if (indis[pid] && !found.includes(pid)) found.push(pid);
+  };
+  const src = String(text || '');
+  for (const rm of src.matchAll(/@I(\d+)@\s*[`*]*\s*[–—-]\s*[`*]*\s*@I(\d+)@/g)) {
+    const start = Number(rm[1]);
+    const end = Number(rm[2]);
+    if (end > start && end - start <= 25) {
+      for (let n = start; n <= end; n++) add(`@I${n}@`);
+    }
+  }
+  for (const pm of src.matchAll(/@I\d+@/g)) add(pm[0]);
+  return found;
+}
+
+function extractTodoPersonIds(rawItem, indis) {
+  const bold = String(rawItem || '').match(/^\*\*(.+?)\*\*\s*:?\s*(.*)$/);
+  if (bold) {
+    const fromTitle = collectValidPersonIds(stripResolvedParens(bold[1]), indis);
+    if (fromTitle.length) return fromTitle;
+    return collectValidPersonIds(stripResolvedParens(bold[2]), indis);
+  }
+  return collectValidPersonIds(stripResolvedParens(rawItem), indis);
+}
+
 function parseNextStepsFromTodo(todoPath, indis, errors, warnings) {
   if (!todoPath || !fs.existsSync(todoPath)) {
-    return { foundSection: false, items: [], manualItems: [] };
+    return { foundSection: false, items: [], manualItems: [], openTodos: {} };
   }
   const raw = fs.readFileSync(todoPath, 'utf8').replace(/^\ufeff/, '');
   const lines = raw.split(/\r?\n/);
   let activeMode = null; // 'agent' | 'manual' | null
   let foundSection = false;
   let expectedCount = 5;
+  let currentSection = '';
+  let inDetails = false;
+  let skipTodoSection = false;
   const openLines = [];
   const manualLines = [];
+  const openTodos = {};
+  const seenTodoKeys = new Map();
 
   for (const line of lines) {
+    if (/<details\b/i.test(line)) {
+      inDetails = true;
+      continue;
+    }
+    if (/<\/details>/i.test(line)) {
+      inDetails = false;
+      continue;
+    }
     if (/^---\s*$/.test(line)) {
       activeMode = null;
       continue;
     }
-    if (/^##\s+/.test(line)) {
+    const secMatch = line.match(/^##\s+(.+)$/);
+    if (secMatch) {
+      currentSection = secMatch[1].trim();
+      skipTodoSection = /\b(?:UI-|funktionsid[eé]|teknisk[a]?|metodikf[öo]rslag)\b/i.test(currentSection);
       const agentMatch = line.match(/^##\s+(?:Topp\s*(\d+)\s*[–—-]\s*)?Nästa steg\b/i);
       if (agentMatch) {
         activeMode = 'agent';
@@ -1305,11 +1352,33 @@ function parseNextStepsFromTodo(todoPath, indis, errors, warnings) {
       activeMode = null;
       continue;
     }
-    if (!activeMode) continue;
     const m = line.match(/^\s*-\s+\[\s\]\s+(.+)$/);
     if (!m) continue;
-    if (activeMode === 'agent') openLines.push(m[1].trim());
-    else if (activeMode === 'manual') manualLines.push(m[1].trim());
+    const rawItem = m[1].trim();
+    if (activeMode === 'agent') openLines.push(rawItem);
+    else if (activeMode === 'manual') manualLines.push(rawItem);
+
+    if (!inDetails && !skipTodoSection) {
+      const pids = extractTodoPersonIds(rawItem, indis);
+      if (pids.length) {
+        const parsedItem = parseTodoItemLine(rawItem, indis, [], currentSection || 'TODO');
+        const dedupKey = (parsedItem.title || parsedItem.detail || rawItem).trim().toLowerCase();
+        const entry = {
+          title: parsedItem.title,
+          detail: parsedItem.detail,
+          section: currentSection || 'TODO',
+          ...(parsedItem.urgent ? { urgent: true, urgentBadge: parsedItem.urgentBadge } : {}),
+        };
+        for (const pid of pids) {
+          if (!seenTodoKeys.has(pid)) seenTodoKeys.set(pid, new Set());
+          const seen = seenTodoKeys.get(pid);
+          if (seen.has(dedupKey)) continue;
+          seen.add(dedupKey);
+          if (!openTodos[pid]) openTodos[pid] = [];
+          openTodos[pid].push(entry);
+        }
+      }
+    }
   }
 
   const items = foundSection
@@ -1325,7 +1394,7 @@ function parseNextStepsFromTodo(todoPath, indis, errors, warnings) {
     );
   }
 
-  return { foundSection, items: items.slice(0, 5), manualItems };
+  return { foundSection, items: items.slice(0, 5), manualItems, openTodos };
 }
 
 function validateRepoHygiene(stats, config) {
@@ -1612,6 +1681,7 @@ function main() {
   const nextStepsRes = parseNextStepsFromTodo(activeTodoPath, treeData.indis, todoErrors, todoWarnings);
   treeData.nextSteps = nextStepsRes.items;
   treeData.manualNextSteps = nextStepsRes.manualItems || [];
+  treeData.openTodos = nextStepsRes.openTodos || {};
   if (todoWarnings.length > 0) {
     for (const tw of todoWarnings) {
       console.warn(`VARNING: ${tw}`);

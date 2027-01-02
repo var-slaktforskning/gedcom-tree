@@ -12,6 +12,9 @@
   const fams  = TREE_DATA.fams;
   const reportTexts = TREE_DATA.reportTexts || {};
   const placeCoords = TREE_DATA.placeCoords || [];
+  const openTodos = (TREE_DATA.openTodos && typeof TREE_DATA.openTodos === 'object') ? TREE_DATA.openTodos : {};
+  function getPersonTodos(id) { return Array.isArray(openTodos[id]) ? openTodos[id] : []; }
+  function hasOpenTodo(id) { return getPersonTodos(id).length > 0; }
   const PHOTO_TAGS_LS_KEY = 'slakttrad_photo_tags_draft_v1';
   function clonePhotoTags(obj) {
     try { return JSON.parse(JSON.stringify(obj || {})); } catch { return {}; }
@@ -214,7 +217,7 @@
     maxGen: 99,
     layout: 'fan',
     highlightAiNew: false,
-    highlightCandidates: false,
+    highlightTodos: false,
     highlightTags: new Set(),
     highlightMedia: false,
     highlightReports: false,
@@ -1195,16 +1198,18 @@
         const tm = hlTag ? tagMeta(hlTag) : null;
         const hasMedia = state.highlightMedia && p.media && p.media.length > 0;
         const hasReport = state.highlightReports && p.reports && p.reports.length > 0;
+        const hasTodo = state.highlightTodos && hasOpenTodo(n.id);
         const fill = tm ? (dk ? tm.fillDk : tm.fill)
           : (hasReport ? (dk ? '#3B211A' : '#F7E3DC')
           : (hasMedia ? (dk ? '#2F1F3E' : '#EFE4F8')
+          : (hasTodo ? (dk ? '#382D16' : '#F3E3B8')
           : (isAi ? (dk ? '#183529' : '#D6EFE3')
           : (isLead ? (dk ? '#1A1917' : '#F6F3EC')
-          : quadrantColor(n.gen, n.slot)))));
+          : quadrantColor(n.gen, n.slot))))));
         const midA = (a0 + a1) / 2;
         const midR = (r0 + r1) / 2;
         const arcH = midR * ((a1 - a0) * Math.PI / 180);
-        const strokeW = (tm || hasReport || hasMedia)
+        const strokeW = (tm || hasReport || hasMedia || hasTodo)
           ? Math.min(2.2, Math.max(0.45, arcH * 0.10))
           : ((isAi || isLead)
             ? Math.min(1.8, Math.max(0.38, arcH * 0.085))
@@ -1218,21 +1223,13 @@
           stroke: tm ? (dk ? tm.colDk : tm.col)
             : (hasReport ? (dk ? '#E07A5F' : '#B3472B')
             : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A')
+            : (hasTodo ? (dk ? '#D9A441' : '#9A6318')
             : (isAi ? (dk ? '#4BB386' : '#1F6E50')
             : (isLead ? (dk ? '#8C857A' : '#6B6358')
-            : (dk ? '#141311' : '#B5AA97'))))),
+            : (dk ? '#141311' : '#B5AA97')))))),
           'stroke-width': strokeW.toFixed(2),
-          ...(isLead && !tm && !hasReport && !hasMedia ? { 'stroke-dasharray': `${dashOn.toFixed(1)} ${dashOff.toFixed(1)}` } : {})
+          ...(isLead && !tm && !hasReport && !hasMedia && !hasTodo ? { 'stroke-dasharray': `${dashOn.toFixed(1)} ${dashOff.toFixed(1)}` } : {})
         }));
-
-        // Highlight missing-parent research candidates
-        if (state.highlightCandidates && isMissingParent(n.id)) {
-          g.appendChild(el('path', {
-            d: arcPath(r1 - 1.5, a0 + 0.15, a1 - 0.15),
-            fill: 'none', stroke: dk ? '#E39A3F' : '#9A5D24', 'stroke-width': Math.min(3, Math.max(1.1, arcH * 0.15)).toFixed(2),
-            'stroke-dasharray': `${dashOn.toFixed(1)} ${dashOff.toFixed(1)}`
-          }));
-        }
 
         // Labels inside wedge
         const [tx, ty] = polar(midR, midA);
@@ -1275,7 +1272,7 @@
             'data-y-dual': (-fsDual * 0.20).toFixed(2),
             x: 0, y: (ls ? -fsDual * 0.20 : fsSingle * 0.34).toFixed(2), 'text-anchor': 'middle',
             'font-size': (ls ? fsDual : fsSingle).toFixed(2), 'font-weight': 600,
-            fill: tm ? (dk ? tm.txtDk : tm.txt) : (isAi ? (dk ? '#8BE4BA' : '#144D36') : (isLead ? (dk ? '#C9C2B6' : '#4E483F') : (dk ? '#EDE8DF' : '#1E1C18'))),
+            fill: tm ? (dk ? tm.txtDk : tm.txt) : (hasTodo ? (dk ? '#F2CF82' : '#5C3808') : (isAi ? (dk ? '#8BE4BA' : '#144D36') : (isLead ? (dk ? '#C9C2B6' : '#4E483F') : (dk ? '#EDE8DF' : '#1E1C18')))),
             'pointer-events': 'none'
           }, aiPrefix + shortName(p, maxCh[n.gen] || 20)));
           if (ls) {
@@ -1355,22 +1352,22 @@
       const tm = hlTag ? tagMeta(hlTag) : null;
       const hasMedia = state.highlightMedia && p.media && p.media.length > 0;
       const hasReport = state.highlightReports && p.reports && p.reports.length > 0;
-      const col = tm ? (dk ? tm.colDk : tm.col) : (hasReport ? (dk ? '#E07A5F' : '#B3472B') : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A') : (isAi ? (dk ? '#4BB386' : '#1F6E50') : (isLead ? (dk ? '#7A7368' : '#857C6E') : quadrantColor(gen, slot)))));
-      const cand = state.highlightCandidates && isMissingParent(id);
+      const hasTodo = state.highlightTodos && hasOpenTodo(id);
+      const col = tm ? (dk ? tm.colDk : tm.col) : (hasReport ? (dk ? '#E07A5F' : '#B3472B') : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A') : (hasTodo ? (dk ? '#D9A441' : '#9A6318') : (isAi ? (dk ? '#4BB386' : '#1F6E50') : (isLead ? (dk ? '#7A7368' : '#857C6E') : quadrantColor(gen, slot))))));
 
       const g = el('g', { class: 'ped-node' + (state.selectedId === id ? ' selected' : ''), 'data-id': id });
       g.appendChild(el('rect', {
         x, y, width: nodeW, height: nodeH, rx: 10,
-        class: 'node-bg', fill: tm ? (dk ? tm.pfillDk : tm.pfill) : (hasReport ? (dk ? '#311C16' : '#FDF2EE') : (hasMedia ? (dk ? '#281C35' : '#F8F2FC') : (isAi ? (dk ? '#162C23' : '#F2FAF6') : (isLead ? (dk ? '#1A1917' : '#F3EFE6') : (dk ? '#1F1D19' : '#FAF7F1'))))),
-        stroke: tm ? (dk ? tm.colDk : tm.col) : (hasReport ? (dk ? '#E07A5F' : '#B3472B') : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A') : (isAi ? (dk ? '#4BB386' : '#1F6E50') : (isLead ? (dk ? '#8C857A' : '#6B6358') : (cand ? (dk ? '#E39A3F' : '#9A5D24') : (dk ? '#38332C' : '#C6BBA8')))))),
-        'stroke-width': (tm || hasReport || hasMedia) ? 2.1 : (isAi || isLead ? 1.6 : (cand ? 1.8 : 1)),
-        'stroke-dasharray': isLead || (!isAi && !tm && !hasReport && !hasMedia && cand) ? '4 2.5' : ''
+        class: 'node-bg', fill: tm ? (dk ? tm.pfillDk : tm.pfill) : (hasReport ? (dk ? '#311C16' : '#FDF2EE') : (hasMedia ? (dk ? '#281C35' : '#F8F2FC') : (hasTodo ? (dk ? '#2F2513' : '#F8EED4') : (isAi ? (dk ? '#162C23' : '#F2FAF6') : (isLead ? (dk ? '#1A1917' : '#F3EFE6') : (dk ? '#1F1D19' : '#FAF7F1')))))),
+        stroke: tm ? (dk ? tm.colDk : tm.col) : (hasReport ? (dk ? '#E07A5F' : '#B3472B') : (hasMedia ? (dk ? '#B282E0' : '#6E3B9A') : (hasTodo ? (dk ? '#D9A441' : '#9A6318') : (isAi ? (dk ? '#4BB386' : '#1F6E50') : (isLead ? (dk ? '#8C857A' : '#6B6358') : (dk ? '#38332C' : '#C6BBA8')))))),
+        'stroke-width': (tm || hasReport || hasMedia || hasTodo) ? 2.1 : (isAi || isLead ? 1.6 : 1),
+        'stroke-dasharray': isLead && !tm && !hasReport && !hasMedia && !hasTodo ? '4 2.5' : ''
       }));
       g.appendChild(el('rect', { x, y, width: 7, height: nodeH, rx: 4, fill: col }));
       g.appendChild(el('text', {
         x: x + 16, y: y + 22, 'font-family': 'Georgia, serif',
-        'font-size': 12.5, 'font-weight': 700, fill: tm ? (dk ? tm.txtDk : tm.txt) : (hasReport ? (dk ? '#F4B4A2' : '#7D2812') : (hasMedia ? (dk ? '#D5B5F5' : '#532778') : (isAi ? (dk ? '#8BE4BA' : '#144D36') : (isLead ? (dk ? '#C9C2B6' : '#4E483F') : (dk ? '#EDE8DF' : '#1E1C18')))))
-      }, (tm ? `${tm.icon} ` : (hasReport ? '📄 ' : '')) + (isAi ? '✦ ' : (isLead ? '? ' : '')) + shortName(p, 21)));
+        'font-size': 12.5, 'font-weight': 700, fill: tm ? (dk ? tm.txtDk : tm.txt) : (hasReport ? (dk ? '#F4B4A2' : '#7D2812') : (hasMedia ? (dk ? '#D5B5F5' : '#532778') : (hasTodo ? (dk ? '#F2CF82' : '#5C3808') : (isAi ? (dk ? '#8BE4BA' : '#144D36') : (isLead ? (dk ? '#C9C2B6' : '#4E483F') : (dk ? '#EDE8DF' : '#1E1C18'))))))
+      }, (tm ? `${tm.icon} ` : (hasReport ? '📄 ' : (hasTodo ? '📋 ' : ''))) + (isAi ? '✦ ' : (isLead ? '? ' : '')) + shortName(p, 21)));
       g.appendChild(el('text', {
         x: x + 16, y: y + 39, 'font-size': 11, fill: dk ? '#9F988C' : '#575147'
       }, [lifespan(p), p.birtPlac ? p.birtPlac.split(',')[0] : ''].filter(Boolean).join(' · ').slice(0, 28)));
@@ -1648,6 +1645,10 @@
     const repBadge = (p.reports && p.reports.length)
       ? `<span class="badge badge-report">📄 ${p.reports.length === 1 ? 'Rapport' : `${p.reports.length} rapporter`}</span>`
       : '';
+    const pTodos = getPersonTodos(id);
+    const todoBadge = pTodos.length
+      ? `<span class="badge badge-todo">📋 ${pTodos.length === 1 ? 'Öppen TODO' : `${pTodos.length} öppna TODOs`}</span>`
+      : '';
     const jPreview = buildPersonJourney(p);
     const lifeMapBtn = jPreview.mappedCount > 0
       ? `<button class="btn-sm" id="btn-life-map" title="Spåra personens dokumenterade livshändelser på kartan">🗺 Livsresa (${jPreview.pins.length} ${jPreview.pins.length === 1 ? 'plats' : 'platser'})</button>`
@@ -1661,6 +1662,7 @@
       ${originBadge}
       ${tagBadges}
       ${repBadge}
+      ${todoBadge}
       ${missing ? '<span class="badge badge-cand">✦ Saknar föräldrar</span>' : ''}
     `;
     document.getElementById('btn-view-in-tree').addEventListener('click', () => {
@@ -2616,6 +2618,10 @@
         ${renderResiKv(resiSum, kvLayout.resiFull)}
         ${p.deatCaus ? `<div style="grid-column:1/-1"><div class="kv-label">Dödsorsak</div><div class="kv-val">${esc(p.deatCaus)}</div></div>` : ''}
       </div>`;
+      const pTodos = getPersonTodos(p.id);
+      if (pTodos.length) {
+        html += `<details class="todo-box" open><summary><span>📋 Öppna TODOs (${pTodos.length})</span></summary><ul class="todo-box-list">${pTodos.map(it => `<li class="todo-box-item"><div class="todo-box-title">${esc(it.title || 'Öppen uppgift')}${it.urgent && it.urgentBadge ? ` <span class="ns-urgent-badge">${esc(it.urgentBadge)}</span>` : ''}</div>${it.detail ? `<div class="todo-box-detail">${esc(it.detail)}</div>` : ''}${it.section ? `<div class="todo-box-sec">${esc(it.section)}</div>` : ''}</li>`).join('')}</ul></details>`;
+      }
       if (p.reports && p.reports.length) {
         html += renderReportsBlock(p.reports);
       }
@@ -3024,11 +3030,12 @@
     const aiOnly = term === '@ai' || term === 'ai' || term === 'ny';
     const leadOnly = term === '@lead' || term === '@ledtrad' || term === 'ledtråd' || term === 'ledtrådar';
     const reportOnly = term === '@rapport' || term === '#rapport' || term === 'rapport' || term === 'rapporter';
-    const tagFilter = (!aiOnly && !leadOnly && !reportOnly) ? matchTagFilter(term) : null;
+    const todoOnly = term === '@todo' || term === '#todo' || term === 'todo' || term === 'todos';
+    const tagFilter = (!aiOnly && !leadOnly && !reportOnly && !todoOnly) ? matchTagFilter(term) : null;
     document.querySelectorAll('#search-chips .search-chip').forEach(ch => {
       const pr = ch.dataset.preset;
-      const isAct = (pr === '' && !aiOnly && !leadOnly && !reportOnly && !tagFilter)
-        || (pr === '@ai' && aiOnly) || (pr === '@lead' && leadOnly) || (pr === '@rapport' && reportOnly)
+      const isAct = (pr === '' && !aiOnly && !leadOnly && !reportOnly && !todoOnly && !tagFilter)
+        || (pr === '@ai' && aiOnly) || (pr === '@lead' && leadOnly) || (pr === '@rapport' && reportOnly) || (pr === '@todo' && todoOnly)
         || (tagFilter && (pr === '#' + tagFilter || pr === '@' + tagFilter));
       ch.classList.toggle('active', isAct);
     });
@@ -3041,6 +3048,11 @@
       if (!isVisible(p)) continue;
       if (reportOnly) {
         if (p.reports && p.reports.length) matches.push({ p, score: 25 + p.reports.length });
+        continue;
+      }
+      if (todoOnly) {
+        const cnt = getPersonTodos(p.id).length;
+        if (cnt > 0) matches.push({ p, score: 25 + cnt });
         continue;
       }
       if (tagFilter) {
@@ -3076,6 +3088,7 @@
       </div>
       <span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
         ${p.reports && p.reports.length ? `<span class="badge badge-report">📄 Rapport${p.reports.length > 1 ? ' (' + p.reports.length + ')' : ''}</span>` : ''}
+        ${todoOnly && hasOpenTodo(p.id) ? `<span class="badge badge-todo">📋 TODO${getPersonTodos(p.id).length > 1 ? ' (' + getPersonTodos(p.id).length + ')' : ''}</span>` : ''}
         ${(p.tags || []).map(t => tagBadgeHtml(t, false)).join('')}
         ${p.origin === 'ai_new' ? '<span class="badge badge-ai-new">✦ Ny (AI)</span>' : (p.origin === 'ai_updated' ? '<span class="badge badge-ai-upd">✦ Kompletterad</span>' : (p.origin === 'ext_lead' ? '<span class="badge badge-ext-lead">? Ledtråd</span>' : ''))}
       </span>
@@ -4545,6 +4558,7 @@
   const extLeadCount = Object.values(indis).filter(p => p.origin === 'ext_lead').length;
   const mediaPersonCount = Object.values(indis).filter(p => p.media && p.media.length > 0).length;
   const reportPersonCount = Object.values(indis).filter(p => p.reports && p.reports.length > 0).length;
+  const todoPersonCount = Object.values(indis).filter(p => hasOpenTodo(p.id)).length;
 
   // Dynamically discover all tags present in GEDCOM
   const tagCounts = new Map();
@@ -4567,6 +4581,7 @@
     `<button class="search-chip" data-preset="@ai">✦ Nya AI-fynd (${aiNewCount})</button>`,
     `<button class="search-chip" data-preset="@lead">? Ledtrådar (${extLeadCount})</button>`,
     ...(reportPersonCount ? [`<button class="search-chip" data-preset="@rapport">📄 Har rapport (${reportPersonCount})</button>`] : []),
+    ...(todoPersonCount ? [`<button class="search-chip" data-preset="@todo">📋 Öppen TODO (${todoPersonCount})</button>`] : []),
     ...allTagNames.map(t => `<button class="search-chip" data-preset="#${esc(t)}">${tagMeta(t).icon} ${esc(t)} (${tagCounts.get(t)})</button>`)
   ].join('');
   searchChipsEl.querySelectorAll('.search-chip').forEach(ch => ch.addEventListener('click', () => {
@@ -4588,6 +4603,10 @@
   document.getElementById('cnt-lead').textContent = extLeadCount;
   document.getElementById('cnt-media').textContent = mediaPersonCount;
   document.getElementById('cnt-report').textContent = reportPersonCount;
+  const cntTodo = document.getElementById('cnt-todo');
+  if (cntTodo) cntTodo.textContent = todoPersonCount;
+  const fltTodoRow = document.getElementById('flt-todo-row');
+  if (fltTodoRow && !todoPersonCount) fltTodoRow.style.display = 'none';
 
   const filterTrigger = document.getElementById('filter-trigger');
   const filterMenu = document.getElementById('filter-menu');
@@ -4595,7 +4614,7 @@
   const fltAi = document.getElementById('flt-ai');
   const fltHlAi = document.getElementById('flt-hl-ai');
   const fltLead = document.getElementById('flt-lead');
-  const fltCand = document.getElementById('flt-cand');
+  const fltTodo = document.getElementById('flt-todo');
   const fltMedia = document.getElementById('flt-media');
   const fltReport = document.getElementById('flt-report');
 
@@ -4603,12 +4622,12 @@
     fltAi.checked = state.showAiNew;
     fltHlAi.checked = state.highlightAiNew;
     fltLead.checked = state.showExternalLeads;
-    fltCand.checked = state.highlightCandidates;
+    if (fltTodo) fltTodo.checked = state.highlightTodos;
     fltMedia.checked = state.highlightMedia;
     fltReport.checked = state.highlightReports;
     tagCheckboxes.forEach(cb => { cb.checked = state.highlightTags.has(cb.dataset.tag); });
     const activeChanges = (!state.showAiNew ? 1 : 0) + (!state.showExternalLeads ? 1 : 0)
-      + (state.highlightAiNew ? 1 : 0) + state.highlightTags.size + (state.highlightCandidates ? 1 : 0) + (state.highlightMedia ? 1 : 0) + (state.highlightReports ? 1 : 0);
+      + (state.highlightAiNew ? 1 : 0) + state.highlightTags.size + (state.highlightTodos ? 1 : 0) + (state.highlightMedia ? 1 : 0) + (state.highlightReports ? 1 : 0);
     filterCountBadge.style.display = activeChanges > 0 ? 'inline-flex' : 'none';
     filterCountBadge.textContent = activeChanges > 0 ? String(activeChanges) : '';
   }
@@ -4681,7 +4700,7 @@
   fltAi.addEventListener('change', () => { state.showAiNew = fltAi.checked; applyFilters(); });
   fltHlAi.addEventListener('change', () => { state.highlightAiNew = fltHlAi.checked; applyFilters(); });
   fltLead.addEventListener('change', () => { state.showExternalLeads = fltLead.checked; applyFilters(); });
-  fltCand.addEventListener('change', () => { state.highlightCandidates = fltCand.checked; applyFilters(); });
+  if (fltTodo) fltTodo.addEventListener('change', () => { state.highlightTodos = fltTodo.checked; applyFilters(); });
   fltMedia.addEventListener('change', () => { state.highlightMedia = fltMedia.checked; applyFilters(); });
   fltReport.addEventListener('change', () => { state.highlightReports = fltReport.checked; applyFilters(); });
   tagCheckboxes.forEach(cb => cb.addEventListener('change', () => {
@@ -4694,7 +4713,7 @@
     state.showExternalLeads = true;
     state.highlightAiNew = false;
     state.highlightTags.clear();
-    state.highlightCandidates = false;
+    state.highlightTodos = false;
     state.highlightMedia = false;
     state.highlightReports = false;
     applyFilters();
